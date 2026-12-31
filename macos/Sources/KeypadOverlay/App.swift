@@ -12,7 +12,7 @@ let zoomKnob: [Cell] = [["⌘Num+", "확대"], ["⌘Num0", "원래 크기"], ["�
 
 final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
 
-final class App: NSObject, NSApplicationDelegate {
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var quietCombo: String?, quietUntil = Date.distantPast
   func quiet(_ c: String?) { quietCombo = c; quietUntil = Date().addingTimeInterval(0.5) }
   var editor: Editor?, fill: Fill?
@@ -107,6 +107,9 @@ final class App: NSObject, NSApplicationDelegate {
       if e.keyCode == 53 { DispatchQueue.main.async { p.endEditing() } } else { collect(combo(e)) }
       return nil
     }
+    let s = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength), menu = NSMenu()
+    s.button?.image = NSImage(systemSymbolName: "square.grid.3x2", accessibilityDescription: "키패드 배열 창"); s.button?.toolTip = "키패드 배열 창"
+    menu.delegate = self; menu.autoenablesItems = false; s.menu = menu; statusItem = s
     let bar = NSMenu(), item = NSMenuItem(), ed = NSMenu(title: "편집")
     for (t, s, k) in [("오려두기", "cut:", "x"), ("복사", "copy:", "c"), ("붙여넣기", "paste:", "v"), ("전체 선택", "selectAll:", "a"), ("실행 취소", "undo:", "z")] { ed.addItem(withTitle: t, action: Selector((s)), keyEquivalent: k) }
     item.submenu = ed; bar.addItem(item); NSApp.mainMenu = bar
@@ -125,7 +128,25 @@ final class App: NSObject, NSApplicationDelegate {
   func setOpacity(_ v: Int) { ud.set(v, forKey: "opacity"); pads.forEach { $0.pad.backAlpha = CGFloat(v) / 100; $0.win.invalidateShadow() } }
   func setShowKeys(_ v: Bool) { ud.set(v, forKey: "showKeys"); pads.forEach { $0.pad.showKeys = v } }
   lazy var settings = Settings(self)
-  @objc func quit() { NSApp.terminate(nil) }
+  @objc func quit() { editor?.finish(save: true); NSApp.terminate(nil) }
+
+  // ---- 메뉴 막대. 배열 창이 다른 창에 가려져도 쓸 수 있다. 안내창이 떠 있거나 채우는 동안에는 막는다.
+  private var statusItem: NSStatusItem?
+  func menuNeedsUpdate(_ m: NSMenu) {
+    m.removeAllItems()
+    let free = NSApp.modalWindow == nil
+    func add(_ t: String, _ s: Selector, _ to: AnyObject, on: Bool = false, enabled: Bool) { let i = m.addItem(withTitle: t, action: s, keyEquivalent: ""); i.target = to; i.state = on ? .on : .off; i.isEnabled = enabled }
+    // 바탕화면에 붙인 창은 앞으로 가져올 수 없다.
+    if mode != 0 { add("배열 창 보이기", #selector(showAll), self, enabled: free); m.addItem(.separator()) }
+    for p in pads {
+      let who = pads.count > 1 ? p.info.name + " · " : "", n = p.unsent.count
+      add(who + "편집 모드", #selector(PadWindow.toggleEdit), p, on: p.pad.editing, enabled: free && fill == nil)
+      if n > 0 { add(who + "키패드에 보내기 (\(n))", #selector(PadWindow.sendAll), p, enabled: free && fill == nil) }
+    }
+    m.addItem(.separator()); add("설정…", #selector(PadWindow.openSettings), editingPad ?? pads[0], enabled: free && fill == nil)
+    m.addItem(.separator()); add("종료", #selector(quit), self, enabled: free)
+  }
+  @objc private func showAll() { pads.forEach { $0.win.orderFrontRegardless() } }
 
   // ---- 설정 파일이 없으면 빈 배열로 시작하고, 빈 배열에 키패드가 연결되면 한 번만 눌러서 채울지 묻는다.
   private var watcher: Timer?

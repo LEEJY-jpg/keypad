@@ -38,6 +38,7 @@ namespace Keypad.App
         PadLook Look { get { return white ? PadLook.White : PadLook.Black; } }
         // 키캡이 많이 비치면 글자가 뒤 화면에 묻히므로 판보다 덜 투명하게 한다.
         double CapAlpha { get { return 0.7 + 0.3 * backAlpha; } }
+        public bool Preview; // 배열 설정창의 미리보기
         bool showKeys = true;
         public bool ShowKeys { get { return showKeys; } set { showKeys = value; InvalidateVisual(); } }
         // 비어 있지 않으면 위에 이름 줄을 둔다.
@@ -204,8 +205,18 @@ namespace Keypad.App
             double x = cap.X + 2, w = cap.Width - 4, y = cap.Y + (cap.Height - iconH - nameH - comboH) / 2;
             if (icon != null) Ui.Icon(c, Dpi, icon, new Rect(x, y + 1, w, iconH - 2), 15 * big, Ui.Rgb(ink));
             Text(c, name, new Rect(x, y + iconH, w, nameH), (icon == null ? 14 : 12) * big, 8.5, FontWeights.SemiBold, Ui.Rgb(ink));
-            // 편집하는 동안에만 보이는 단축키는 흐리게
-            if (comboH > 0) Text(c, combo, new Rect(x, y + iconH + nameH, w, comboH), 10, 7.5, FontWeights.Normal, Ui.Rgb(sub, Shows(cell) ? 1 : Look.Faded));
+            if (comboH == 0) return;
+            // "작게"에서도 화면에서 9로 보이게 한다. Windows의 단축키는 글자가 많아 잘리지 않도록 길면 전처럼 줄인다.
+            double size = Preview ? 10 : Math.Max(10, 9 / Math.Min(1, Factor));
+            var line = new Rect(x, y + iconH + nameH, w, comboH);
+            // 편집하는 동안에만 보이는 단축키에는 숨김 표시를 붙인다.
+            if (!Shows(cell))
+            {
+                double tw = Math.Min(w - 14, Ui.TextWidth(Dpi, combo, size) + 2);
+                line = new Rect(x + (w - tw + 14) / 2, line.Y, tw, comboH);
+                Ui.Shape(c, "M2 12c3 -5 6 -7 10 -7s7 2 10 7c-3 5 -6 7 -10 7s-7 -2 -10 -7M4 21L20 3", new Rect(line.X - 14, line.Y, 12, comboH), 9, Ui.Rgb(sub));
+            }
+            Text(c, combo, line, size, 7.5, FontWeights.Normal, Ui.Rgb(sub));
         }
 
         static int Darker(int rgb)

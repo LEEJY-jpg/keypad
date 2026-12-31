@@ -28,6 +28,10 @@ namespace Keypad.App
         readonly PadWindow owner;
         readonly int index;
         readonly Cell old;
+        // 키에서 덜 쓰는 항목은 접어 둔다. 펼치면 앱을 끌 때까지 다음 편집창도 펼쳐서 연다.
+        static bool opened;
+        public readonly StackPanel Folded = new StackPanel();
+        public readonly Button MoreButton = Ui.Flat("");
         string untouched, icon, color;
         bool? shows;
 
@@ -52,7 +56,8 @@ namespace Keypad.App
             Body.Children.Add(new TextBlock { Text = place, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 10) });
             Body.Children.Add(Ui.Row("설명", Note));
             Body.Children.Add(Ui.Row("아이콘", IconButton));
-            if (i < PadGrid.MaxKeys)
+            bool isKey = i < PadGrid.MaxKeys;
+            if (isKey)
             {
                 var line = Ui.Row("묶음 색");
                 foreach (var name in colorNames)
@@ -63,18 +68,23 @@ namespace Keypad.App
                     b.Click += (s, e) => { color = pick; Update(); };
                     Swatches.Add(b); line.Children.Add(b);
                 }
-                Body.Children.Add(line);
+                Folded.Children.Add(line);
             }
             Body.Children.Add(Ui.Row("단축키", Recorder));
-            Body.Children.Add(Ui.Row("", Chain));
-            if (i < PadGrid.MaxKeys)
+            if (!isKey) Body.Children.Add(Ui.Row("", Chain));
+            Body.Children.Add(Ui.Row("", Picker));
+            if (isKey)
             {
+                Folded.Children.Add(Ui.Row("", Chain));
                 ShowBox.IsChecked = w.View.Shows(old);
                 // 설정과 같게 고르면 따로 정하지 않은 것으로 둔다.
                 ShowBox.Click += (s, e) => { bool on = ShowBox.IsChecked == true; shows = on == owner.View.ShowKeys ? (bool?)null : on; Update(); };
-                Body.Children.Add(Ui.Row("", ShowBox));
+                Folded.Children.Add(Ui.Row("", ShowBox));
+                MoreButton.Foreground = SystemColors.GrayTextBrush; MoreButton.Click += (s, e) => { opened = Folded.Visibility != Visibility.Visible; Fold(!opened); };
+                Body.Children.Add(Ui.Row("", MoreButton)); Body.Children.Add(Folded);
+                // 이미 쓰고 있는 항목은 숨기지 않는다.
+                Fold(!(opened || old.Color.Length > 0 || old.Shows != null || Recorder.Chain));
             }
-            Body.Children.Add(Ui.Row("", Picker));
             Recorder.ToolTip = "이 칸을 선택하고 단축키를 누르세요";
             Body.Children.Add(status);
 
@@ -94,6 +104,12 @@ namespace Keypad.App
                 if (Note.Text == untouched) { untouched = v.Label; Note.Text = v.Label; }
                 Controller.Later(() => Picker.SelectedIndex = 0); // 같은 것을 다시 고를 수 있게
             };
+        }
+
+        void Fold(bool on)
+        {
+            Folded.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            MoreButton.Content = on ? "▸ 더 보기: 색, 이어서 입력, 표시" : "▾ 접기";
         }
 
         Cell Now { get { return new Cell(Recorder.Shortcut, Note.Text, icon, color, shows); } }

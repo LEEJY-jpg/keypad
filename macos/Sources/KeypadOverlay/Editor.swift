@@ -11,6 +11,11 @@ final class Editor: NSObject, NSTextFieldDelegate {
   private let chain = NSButton(checkboxWithTitle: "여러 키 이어서 입력 (\(Shortcut.maxStrokes)개까지)", target: nil, action: nil)
   private let showBox = NSButton(checkboxWithTitle: "이 키에 단축키 표시", target: nil, action: nil)
   private var swatches: [NSButton] = [], shows: Bool?
+  // 키에서 덜 쓰는 항목은 접어 둔다. 펼치면 앱을 끌 때까지 다음 편집창도 펼쳐서 연다.
+  private static var opened = false
+  private var more = Editor.opened
+  private let moreButton = NSButton(title: "", target: nil, action: nil), box = NSView()
+  private var upper: [(view: NSView, y: CGFloat)] = [], folded: [NSView] = [], height: CGFloat = 240
   private var untouched: String, icon: String, color: String
   private static let colors = ["", "none"] + CellColor.allCases.map(\.rawValue)
 
@@ -22,23 +27,33 @@ final class Editor: NSObject, NSTextFieldDelegate {
     owner = w; index = i; old = w.pad.layout_[i]
     note = NSTextField(string: old.label); recorder = RecorderField(string: old.shortcut); untouched = old.label; icon = old.icon; color = old.color; shows = old.shows
     super.init()
-    let isKey = i < Grid.maxKeys, up: CGFloat = isKey ? 22 : 0, extra: CGFloat = isKey ? 80 : 26, box = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 214 + extra))
+    let isKey = i < Grid.maxKeys, up: CGFloat = isKey ? 3 : 0
     func put(_ v: NSView, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) { v.frame = NSRect(x: x, y: y, width: w, height: h); box.addSubview(v) }
     func row(_ t: String, _ v: NSView, _ y: CGFloat, button: Bool = false) {
       if !t.isEmpty { put(NSTextField(labelWithString: t), 14, y + 3, 54, 18) }
       if button { put(v, 67, y - 1, 214, 26) } else { put(v, 70, y, 208, 24) }
     }
-    let title = NSTextField(labelWithString: place); title.font = .boldSystemFont(ofSize: 13); put(title, 14, 184 + extra, 264, 18)
-    row("설명", note, 152 + extra); row("아이콘", iconButton, 120 + extra, button: true)
-    row("단축키", recorder, 114 + up); put(chain, 70, 89 + up, 210, 20); row("", media, 88 - 31, button: true)
+    let title = NSTextField(labelWithString: place); title.font = .boldSystemFont(ofSize: 13); put(title, 14, 210 + up, 264, 18)
+    row("설명", note, 178 + up); row("아이콘", iconButton, 146 + up, button: true)
+    row("단축키", recorder, 114 + up); row("", media, isKey ? 85 : 57, button: true)
     if isKey {
-      row("묶음 색", NSView(), 168); put(showBox, 70, 89, 210, 20)
+      moreButton.isBordered = false; moreButton.imagePosition = .imageLeading; moreButton.imageHugsTitle = true; moreButton.alignment = .left
+      moreButton.contentTintColor = .secondaryLabelColor; moreButton.target = self; moreButton.action = #selector(toggleMore); put(moreButton, 70, 61, 208, 20)
+      upper = box.subviews.map { ($0, $0.frame.minY) }; height += up
+    }
+    let kept = box.subviews.count
+    put(chain, 70, isKey ? 82 : 89, 210, 20)
+    if isKey {
+      row("묶음 색", NSView(), 105); put(showBox, 70, 60, 210, 20)
       showBox.state = pad.shows(old) ? .on : .off; showBox.target = self; showBox.action = #selector(toggleShow); showBox.toolTip = "이 키에만 적용합니다. 설명이 없는 키에는 단축키가 계속 보입니다."
       for (n, c) in Self.colors.enumerated() {
         let b = NSButton(image: NSImage(), target: self, action: #selector(pickColor(_:)))
         b.isBordered = false; b.tag = n; b.toolTip = c.isEmpty ? "자동: 같은 단어로 시작하는 키끼리 같은 색" : CellColor(rawValue: c)?.title ?? "없음"; b.setAccessibilityLabel(b.toolTip)
-        put(b, 68 + CGFloat(n) * 26.5, 167, 26, 26); swatches.append(b)
+        put(b, 68 + CGFloat(n) * 26.5, 104, 26, 26); swatches.append(b)
       }
+      folded = Array(box.subviews[kept...])
+      // 이미 쓰고 있는 항목은 숨기지 않는다.
+      if !old.color.isEmpty || old.shows != nil || (Shortcut(display: old.shortcut)?.strokes.count ?? 0) > 1 { more = true }
     }
     status.font = .systemFont(ofSize: 11); status.lineBreakMode = .byTruncatingTail; put(status, 14, 40, 264, 15)
     let cancel = NSButton(title: "취소", target: self, action: #selector(cancelEdit)), ok = NSButton(title: "완료", target: self, action: #selector(done))
@@ -55,8 +70,19 @@ final class Editor: NSObject, NSTextFieldDelegate {
     iconButton.bezelStyle = .rounded; iconButton.imagePosition = .imageLeading; iconButton.imageHugsTitle = true; iconButton.target = self; iconButton.action = #selector(pickIcon)
 
     let c = NSViewController(); c.view = box
-    popover.contentViewController = c; popover.contentSize = box.frame.size; popover.behavior = .applicationDefined; popover.animates = false
+    arrange(); popover.contentViewController = c; popover.behavior = .applicationDefined; popover.animates = false
   }
+
+  // 펼친 만큼 위쪽 항목을 올리고 말풍선을 키운다.
+  private func arrange() {
+    let open: CGFloat = more && !folded.isEmpty ? 74 : 0
+    for u in upper { u.view.setFrameOrigin(NSPoint(x: u.view.frame.minX, y: u.y + open)) }
+    folded.forEach { $0.isHidden = open == 0 }
+    moreButton.title = more ? "접기" : "더 보기: 색, 이어서 입력, 표시"
+    moreButton.image = symbolImage(more ? "chevron.down" : "chevron.right", 9)
+    box.setFrameSize(NSSize(width: 292, height: height + open)); popover.contentSize = box.frame.size
+  }
+  @objc private func toggleMore() { more.toggle(); Self.opened = more; arrange() }
 
   func show() {
     // 배열을 가리지 않게 창 전체의 위나 아래에 띄우고, 화살표만 고치는 칸을 가리킨다.

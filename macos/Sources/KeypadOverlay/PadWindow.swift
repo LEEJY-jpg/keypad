@@ -20,7 +20,7 @@ final class PadWindow: NSObject {
     win = KeyPanel(contentRect: NSRect(origin: at, size: sz), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     super.init()
     pad.owner = self
-    win.isReleasedWhenClosed = false; win.hidesOnDeactivate = false; win.level = app.level
+    win.isReleasedWhenClosed = false; win.hidesOnDeactivate = false; win.allowsToolTipsWhenApplicationIsInactive = true; win.level = app.level
     win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = true
     win.isMovableByWindowBackground = true; win.contentView = pad

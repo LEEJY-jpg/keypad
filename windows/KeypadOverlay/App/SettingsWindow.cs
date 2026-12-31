@@ -10,13 +10,14 @@ using Keypad.Core;
 
 namespace Keypad.App
 {
-    // 설정 창. 위쪽은 모든 창에 함께 적용하는 모양, 아래쪽은 고른 키패드의 설정
+    // 설정 창. "모양"은 모든 창에 함께 적용하고, "키패드"는 고른 키패드에만 적용한다.
     sealed class SettingsWindow : Window
     {
         static readonly int[] scales = { 80, 100, 140 }, modes = { 2, 1, 0 };
         public readonly ComboBox Scale = Combo("작게", "보통", "크게"), Mode = Combo("항상 위", "일반 창처럼 (다른 창에 가려짐)", "바탕화면에 붙이기 (맨 아래)"), Which = Combo(), Cap = Combo("검정", "흰색"), Knob = Combo();
         public readonly Slider Alpha = new Slider { Minimum = 30, Maximum = 100, TickFrequency = 5, SmallChange = 5, LargeChange = 10, IsSnapToTickEnabled = true, Width = 180, VerticalAlignment = VerticalAlignment.Center };
         public readonly CheckBox ShowKeys = new CheckBox { Content = "키에 단축키 표시", ToolTip = "키마다 다르게 하려면 그 키를 고칠 때 정합니다." };
+        public readonly TabControl Tabs = new TabControl { Margin = new Thickness(10) };
         readonly CheckBox autoStart = new CheckBox { Content = "로그인할 때 자동 실행" };
         readonly TextBlock percent = Text(), name = Text(), shape = Text(), usb = Text();
         readonly Button port, remove;
@@ -39,17 +40,16 @@ namespace Keypad.App
             port.Margin = remove.Margin = reload.Margin = new Thickness(8, 0, 0, 0);
             percent.Margin = new Thickness(10, 0, 0, 0); percent.Width = 40;
 
-            var root = new StackPanel { Margin = new Thickness(20, 16, 20, 12), MinWidth = 380 };
-            Action<string> head = t => root.Children.Add(new TextBlock { Text = t, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
+            StackPanel root = null;
+            Action<string> page = t => { root = new StackPanel { Margin = new Thickness(14, 14, 14, 4), MinWidth = 380 }; Tabs.Items.Add(new TabItem { Header = t, Content = root, Padding = new Thickness(14, 4, 14, 4) }); };
             Func<string, UIElement[], StackPanel> row = (t, items) => { var p = Ui.Row(t, items); p.Margin = new Thickness(0, 0, 0, 10); root.Children.Add(p); return p; };
-            head("모양");
+            page("모양");
             row("크기", new UIElement[] { Scale });
             row("불투명도", new UIElement[] { Alpha, percent });
             row("창 위치", new UIElement[] { Mode });
             row("", new UIElement[] { ShowKeys });
             row("", new UIElement[] { autoStart });
-            root.Children.Add(new Separator { Margin = new Thickness(0, 4, 0, 14) });
-            head("키패드");
+            page("키패드");
             whichRow = row("창", new UIElement[] { Which });
             nameRow = row("이름", new UIElement[] { name, Ui.Push("이름 바꾸기…", () => Do(Pad.Rename)) });
             row("배열", new UIElement[] { shape, Ui.Push("배열 바꾸기…", () => Do(Pad.EditLayout)) });
@@ -59,7 +59,7 @@ namespace Keypad.App
             row("USB", new UIElement[] { usb, port, new TextBlock { Width = 8 }, Ui.Push("연결 진단…", () => Do(Diagnose)) });
             row("설정 파일", new UIElement[] { edit, reload });
             row("", new UIElement[] { add, remove });
-            Content = root;
+            Tabs.SelectedIndex = 0; Content = Tabs;
 
             Scale.SelectionChanged += (s, e) => { if (!filling && Scale.SelectedIndex >= 0) app.SetScale(scales[Scale.SelectedIndex]); };
             Alpha.ValueChanged += (s, e) => { if (filling) return; int v = (int)Math.Round(Alpha.Value / 5) * 5; app.SetOpacity(v); percent.Text = v + "%"; };

@@ -76,6 +76,7 @@ namespace Keypad.App
             string saved = ""; PadLayout keep = null;
             Action wait = () => { }; // 이어서 들어온 같은 입력을 무시하는 0.5초가 지나게 한다.
             Action<bool> chain = on => { c.Editor.Chain.IsChecked = on; c.Editor.Chain.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
+            Func<string[]> trayTitles = () => Tray.Entries(c).Where(x => x.Title != null && x.Enabled).Select(x => x.Title).ToArray();
             Action<bool> showKey = on => { c.Editor.ShowBox.IsChecked = on; c.Editor.ShowBox.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
             Action<int> digits = n => { for (int i = 0; i < n; i++) key(i % 10 == 9 ? 0x30 : 0x31 + i % 10, 0x02 + i % 10, none); };
             // 그림으로 남길 예시 배열
@@ -148,7 +149,9 @@ namespace Keypad.App
 
                 // ---- 아이콘과 색
                 () => p0().Prompt(3),
-                () => { c.Editor.Note.Text = "SVN 커밋"; check("설명에 맞춰 아이콘 추천", c.Editor.IconText.Text == "자동: 커밋"); hit(c.Editor.IconButton); },
+                () => { c.Editor.Note.Text = "SVN 커밋"; check("설명에 맞춰 아이콘 추천", c.Editor.IconText.Text == "자동: 커밋"); check("덜 쓰는 항목은 접혀 있음", !c.Editor.ShowBox.IsVisible); snapTop("editor"); hit(c.Editor.MoreButton); },
+                () => { check("펼치면 보임", c.Editor.ShowBox.IsVisible && c.Editor.Swatches[0].IsVisible); snapTop("editor-more"); var r = Rect.Intersect(frame(p0()), frame(c.Editor)); check("펼쳐도 배열을 가리지 않음", r.IsEmpty || r.Width < 1 || r.Height < 1);
+                    hit(c.Editor.MoreButton); check("다시 접힘", !c.Editor.ShowBox.IsVisible); hit(c.Editor.IconButton); },
                 () => { check("아이콘 고르기 창", icons() != null && !button(top(), "글자로 쓰기").IsEnabled && text().Contains("추천")); snapTop("icons"); icons().Search.Text = "없는말"; check("찾은 것이 없으면 안내", text().Contains("맞는 아이콘이 없습니다")); icons().Search.Text = "copy"; },
                 () => { var found = Tree(icons().Page).OfType<Button>().ToList(); check("영어로도 찾음", found.Count == 1 && (string)found[0].ToolTip == "복사"); hit(found[0]); },
                 () => { check("고른 아이콘 표시", c.Editor.IconText.Text == "복사"); hit(c.Editor.Swatches.First(b => (string)b.ToolTip == "보라")); snapTop("editor2"); press("완료"); },
@@ -198,10 +201,14 @@ namespace Keypad.App
                 () => { key(0x1B, 0x01, none); },
                 () => { check("보낼 것이 없으면 바로 끝냄", !p0().View.Editing && Dialog.Current == null); },
                 () => { check("시험 전으로 되돌림", dots(new int[0]) && cell(4).Equals(new Cell("ctrl+cmd+p", "E"))); p0().SetEditing(false); check("한 개일 때는 포트를 묻지 않음", ports.Distinct().SequenceEqual(new[] { "A" }) && c.Infos[0].Port == null && p0().View.Title.Length == 0);
-                    var m = p0().BuildMenu(0).Items.OfType<MenuItem>().Select(x => (string)x.Header).ToArray(); check("짧은 우클릭 메뉴", m.SequenceEqual(new[] { "윗줄 왼쪽 키 고치기…", "편집 모드", "설정…", "종료" })); c.OpenSettings(p0()); },
+                    var m = p0().BuildMenu(0).Items.OfType<MenuItem>().Select(x => (string)x.Header).ToArray(); check("짧은 우클릭 메뉴", m.SequenceEqual(new[] { "윗줄 왼쪽 키 고치기…", "편집 모드", "설정…", "종료" }));
+                    check("알림 영역 메뉴", trayTitles().SequenceEqual(new[] { "배열 창 보이기", "편집 모드", "설정…", "종료" }));
+                    p0().Hover(true); check("마우스를 올리면 버튼이 나옴", p0().Bar.IsVisible); snap((FrameworkElement)p0().Content, "hover"); hit(p0().EditTool); },
+                () => { check("편집 버튼", p0().View.Editing && !p0().Bar.IsVisible); p0().SetEditing(false); check("편집이 끝나면 다시 나옴", p0().Bar.IsVisible); p0().Hover(false); check("마우스가 나가면 숨김", !p0().Bar.IsVisible); hit(p0().SettingsTool); },
+                () => { check("모양부터 열림", textIn(c.Settings).Contains("불투명도") && !textIn(c.Settings).Contains("USB")); snap((FrameworkElement)c.Settings.Content, "settings-look"); c.Settings.Tabs.SelectedIndex = 1; },
 
                 // ---- 설정 창
-                () => { var s = c.Settings; check("설정 창이 열림", textIn(s).Contains("키 3×2, 노브 1개") && textIn(s).Contains("연결됨")); snap((FrameworkElement)s.Content, "settings");
+                () => { var s = c.Settings; check("설정 창이 열림", !textIn(s).Contains("불투명도") && textIn(s).Contains("키 3×2, 노브 1개") && textIn(s).Contains("연결됨")); snap((FrameworkElement)s.Content, "settings");
                     s.Scale.SelectedIndex = 2; s.Alpha.Value = 72; s.Mode.SelectedIndex = 0; },
                 () => { check("크기 바꾸기", c.Prefs.Scale == 140 && fits()); check("불투명도는 5% 단위로 바로 적용", c.Prefs.Opacity == 70 && Math.Abs(p0().View.BackAlpha - 0.7) < 0.001); check("창 위치 바꾸기", c.Prefs.Mode == 2 && p0().Topmost);
                     c.Settings.Scale.SelectedIndex = 1; c.SetOpacity(100);
@@ -221,7 +228,7 @@ namespace Keypad.App
                 // ---- 키패드 여러 개
                 () => { check("추가 창", (Dialog.Current as NameDialog)?.Input.Text == "키패드 2"); press("추가"); },
                 () => { check("추가한 키패드가 설정에 나옴", textIn(c.Settings).Contains("키패드 2") && textIn(c.Settings).Contains("아직 지정하지 않음")); snap((FrameworkElement)c.Settings.Content, "settings2"); c.Settings.Close(); },
-                () => { check("창 두 개와 이름", c.Settings == null && c.Pads.Count == 2 && p0().View.Title == "키패드 1" && p1().View.Title == "키패드 2" && fits() && File.Exists(config2)); check("창이 겹치지 않음", !frame(p0()).IntersectsWith(frame(p1())));
+                () => { check("창 두 개와 이름", c.Settings == null && c.Pads.Count == 2 && p0().View.Title == "키패드 1" && p1().View.Title == "키패드 2" && trayTitles().Contains("키패드 2 · 편집 모드") && fits() && File.Exists(config2)); check("창이 겹치지 않음", !frame(p0()).IntersectsWith(frame(p1())));
                     ports.Clear(); plugged = new List<string> { "A", "B" }; p1().Prompt(0); },
                 () => { check("안내에 이름 표시", text().Contains("키패드 2 · ")); c.Editor.Recorder.Focus(); },
                 () => { key(0x46, 0x21, ctrl); check("새 창은 점으로 시작", text().Contains("아직 키패드에 보내지 않았습니다")); press("완료"); p1().SendAll(); },
@@ -257,7 +264,7 @@ namespace Keypad.App
                     plugged.Clear(); c.OfferFill(); check("키패드가 없으면 묻지 않음", !c.Infos[0].Asked); plugged.Add("A"); c.OfferFill(); },
                 () => { check("빈 배열에 연결되면 물음", text().Contains("키를 눌러 채울까요")); press("나중에"); },
                 () => { c.OfferFill(); check("한 번만 물음", Dialog.Current == null); sent.Clear(); p0().StartFill(); },
-                () => { check("채우기 시작", c.Fill != null && p0().View.Editing && text().Contains("윗줄 왼쪽 키를 누르세요") && !p0().SendButton.IsEnabled && !p0().EndButton.IsEnabled && p0().View.Selected == 0);
+                () => { check("채우기 시작", c.Fill != null && p0().View.Editing && text().Contains("윗줄 왼쪽 키를 누르세요") && !p0().SendButton.IsEnabled && !p0().EndButton.IsEnabled && p0().View.Selected == 0 && trayTitles().SequenceEqual(new[] { "배열 창 보이기", "종료" }));
                     key(0x43, 0x2E, ctrl); check("들어온 값으로 채우고 다음 칸으로", cell(0).Equals(new Cell("ctrl+c", "복사")) && text().Contains("2 / 9") && !file().Contains("ctrl+c")); key(0x43, 0x2E, ctrl); check("이어서 들어온 같은 입력은 무시", c.Fill.Session.Step == 1 && !text().Contains("이미 넣었습니다")); },
                 wait, wait,
                 () => { key(0x43, 0x2E, ctrl); check("이미 넣은 값이면 확인", text().Contains("이미 넣었습니다")); snapTop("fill-same"); press("이 칸도 같음"); check("같은 값 넣기", cell(1).Shortcut == "ctrl+c" && c.Fill.Session.Step == 2);
@@ -281,7 +288,7 @@ namespace Keypad.App
 
                 // ---- 키캡 색과 노브 그림
                     sentBefore = c.Infos[0].Sent; sample(new PadGrid()); c.OpenSettings(p0()); },
-                () => { var s = c.Settings; check("키캡은 검정으로 시작", s.Cap.SelectedIndex == 0 && !p0().View.White); s.Cap.SelectedIndex = 1;
+                () => { var s = c.Settings; check("키캡은 검정으로 시작", s.Cap.SelectedIndex == 0 && !p0().View.White); s.Tabs.SelectedIndex = 1; s.Cap.SelectedIndex = 1;
                     check("흰 키캡 저장", p0().View.White && PadInfo.ParseList(File.ReadAllText(Path.Combine(data, "pads.json")))[0].Cap == "white"); snap((FrameworkElement)s.Content, "settings-cap"); s.Close(); },
                 () => { snap(p0().View, "white-3x2"); c.SetOpacity(30); snap(p0().View, "white-3x2-30"); c.SetOpacity(100); p0().SetEditing(true); c.Infos[0].Sent.Remove(3); p0().Changed(); p0().View.Selected = 1; },
                 () => { check("흰 키캡에서도 점 표시", dots(new[] { 2 })); snap((FrameworkElement)p0().Content, "white-3x2-edit"); p0().View.Selected = -1; p0().SetEditing(false);
@@ -299,7 +306,10 @@ namespace Keypad.App
                 // ---- 좁은 배열
                     keep.Grid = new PadGrid(1, 2); File.WriteAllText(config, keep.ToJson()); c.SetScale(80); p0().SetEditing(true); },
                 () => { var v = p0().View; var b = new[] { p0().SendButton, p0().EndButton }.Select(x => new Rect(x.TranslatePoint(new Point(), v), x.RenderSize)).ToArray(); var inside = new Rect(v.RenderSize);
-                    check("좁은 배열에서도 버튼이 들어감", fits() && b.All(inside.Contains) && !b[0].IntersectsWith(b[1]) && !b.Any(x => v.CellRect(0).IntersectsWith(x) || v.CellRect(1).IntersectsWith(x))); snap((FrameworkElement)p0().Content, "narrow"); p0().SetEditing(false); },
+                    check("좁은 배열에서도 버튼이 들어감", fits() && b.All(inside.Contains) && !b[0].IntersectsWith(b[1]) && !b.Any(x => v.CellRect(0).IntersectsWith(x) || v.CellRect(1).IntersectsWith(x))); snap((FrameworkElement)p0().Content, "narrow"); p0().SetEditing(false); p0().Hover(true); },
+                () => { check("좁은 배열에서도 마우스 버튼이 들어감", new Rect(p0().View.RenderSize).Contains(new Rect(p0().Bar.TranslatePoint(new Point(), p0().View), p0().Bar.RenderSize))); p0().Hover(false); sample(new PadGrid()); },
+                () => { snap(p0().View, "small"); c.SetShowKeys(false); p0().SetEditing(true); },
+                () => { snap((FrameworkElement)p0().Content, "small-hidden-edit"); p0().SetEditing(false); },
                 () => { string d = KeypadHid.Diagnose(); log.AppendLine(d); check("연결 진단", d.Contains("HID 장치: ")); },
             };
 

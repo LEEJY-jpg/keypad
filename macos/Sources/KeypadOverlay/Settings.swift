@@ -1,7 +1,7 @@
 import AppKit
 import KeypadCore
 
-// 설정 창. 위쪽은 모든 창에 함께 적용하는 모양, 아래쪽은 고른 키패드의 설정
+// 설정 창. "모양"은 모든 창에 함께 적용하고, "키패드"는 고른 키패드에만 적용한다.
 final class Settings: NSObject, NSWindowDelegate {
   private unowned let app: App
   let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -15,14 +15,14 @@ final class Settings: NSObject, NSWindowDelegate {
   private let cap = NSSegmentedControl(labels: ["검정", "흰색"], trackingMode: .selectOne, target: nil, action: nil)
   private let knob = NSPopUpButton(frame: .zero, pullsDown: true)
   private var portButton = NSButton(), removeButton = NSButton(), whichRow: NSGridRow!, nameRow: NSGridRow!, knobRow: NSGridRow!
-  private var grid: NSGridView!, timer: Timer?, current: PadWindow?
+  let tabs = NSSegmentedControl(labels: ["모양", "키패드"], trackingMode: .selectOne, target: nil, action: nil)
+  private var pages: [NSGridView] = [], timer: Timer?, current: PadWindow?
 
   init(_ a: App) {
     app = a; super.init()
     func button(_ t: String, _ s: Selector) -> NSButton { let b = NSButton(title: t, target: self, action: s); b.bezelStyle = .rounded; return b }
     func line(_ v: NSView...) -> NSStackView { let s = NSStackView(views: v); s.spacing = 8; return s }
     func label(_ t: String) -> NSTextField { NSTextField(labelWithString: t) }
-    func head(_ t: String) -> NSTextField { let l = label(t); l.font = .boldSystemFont(ofSize: 13); return l }
     size.target = self; size.action = #selector(pickSize); opacity.target = self; opacity.action = #selector(slide)
     opacity.widthAnchor.constraint(equalToConstant: 200).isActive = true
     keys.toolTip = "키마다 다르게 하려면 그 키를 고칠 때 정합니다."; keys.target = self; keys.action = #selector(toggleKeys)
@@ -32,15 +32,13 @@ final class Settings: NSObject, NSWindowDelegate {
     cap.target = self; cap.action = #selector(pickCap)
     knob.target = self; knob.action = #selector(restoreKnob(_:))
     portButton = button("다시 지정…", #selector(resetPort)); removeButton = button("이 창 없애기…", #selector(removePad))
-    let line1 = NSBox(); line1.boxType = .separator
-    grid = NSGridView(views: [
-      [head("모양"), NSGridCell.emptyContentView],
+    let looks = NSGridView(views: [
       [label("크기"), size],
       [label("불투명도"), line(opacity, percent)],
       [label("창 위치"), mode],
       [NSGridCell.emptyContentView, keys],
-      [line1, NSGridCell.emptyContentView],
-      [head("키패드"), NSGridCell.emptyContentView],
+    ])
+    let grid = NSGridView(views: [
       [label("창"), which],
       [label("이름"), line(name, button("바꾸기…", #selector(rename)))],
       [label("배열"), line(shape, button("바꾸기…", #selector(editLayout)))],
@@ -51,14 +49,19 @@ final class Settings: NSObject, NSWindowDelegate {
       [label("설정 파일"), line(button("파일로 편집", #selector(openFile)), button("다시 불러오기", #selector(reload)))],
       [NSGridCell.emptyContentView, line(button("키패드 창 추가…", #selector(addPad)), removeButton)],
     ])
-    grid.column(at: 0).xPlacement = .trailing; grid.rowAlignment = .none; grid.rowSpacing = 10; grid.columnSpacing = 12
-    for r in 0..<grid.numberOfRows { grid.row(at: r).yPlacement = .center }
-    for r in [0, 6] { grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: r, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: r).xPlacement = .leading }
-    grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: 5, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: 5).xPlacement = .fill
-    whichRow = grid.row(at: 7); nameRow = grid.row(at: 8); knobRow = grid.row(at: 12)
-    let box = NSView(); grid.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(grid)
-    NSLayoutConstraint.activate([grid.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 22), grid.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -22),
-                                 grid.topAnchor.constraint(equalTo: box.topAnchor, constant: 18), grid.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -18), box.widthAnchor.constraint(greaterThanOrEqualToConstant: 400)])
+    pages = [looks, grid]
+    for g in pages {
+      g.column(at: 0).xPlacement = .trailing; g.rowAlignment = .none; g.rowSpacing = 10; g.columnSpacing = 12
+      for r in 0..<g.numberOfRows { g.row(at: r).yPlacement = .center }
+    }
+    whichRow = grid.row(at: 0); nameRow = grid.row(at: 1); knobRow = grid.row(at: 5)
+    tabs.target = self; tabs.action = #selector(pickTab); tabs.selectedSegment = 0; grid.isHidden = true
+    // 숨긴 쪽은 자리를 차지하지 않는다.
+    let box = NSView(), stack = NSStackView(views: [tabs, looks, grid])
+    stack.orientation = .vertical; stack.alignment = .centerX; stack.spacing = 18; stack.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(stack)
+    NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 22), stack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -22),
+                                 stack.topAnchor.constraint(equalTo: box.topAnchor, constant: 16), stack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -18), box.widthAnchor.constraint(greaterThanOrEqualToConstant: 420)])
+    for v in [tabs, looks, grid] { v.setContentHuggingPriority(.required, for: .horizontal) }
     window.title = "키패드 배열 창 설정"; window.contentView = box; window.isReleasedWhenClosed = false; window.level = .floating; window.delegate = self
   }
 
@@ -107,6 +110,7 @@ final class Settings: NSObject, NSWindowDelegate {
     portButton.isEnabled = many || port != nil || now.count > 1
   }
 
+  @objc private func pickTab() { for (n, g) in pages.enumerated() { g.isHidden = n != tabs.selectedSegment }; refresh() }
   @objc private func pickSize() { app.setScale(Self.scales[size.selectedSegment]) }
   @objc private func slide() { let v = Int((opacity.doubleValue / 5).rounded()) * 5; app.setOpacity(v); percent.stringValue = "\(v)%" }
   @objc private func pickMode() { app.setMode(mode.selectedTag()) }

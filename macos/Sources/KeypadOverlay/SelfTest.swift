@@ -83,6 +83,9 @@ func startSelfTest(_ d: App) {
     }
   }
   func settingsText() -> String { subs(d.settings.window.contentView!).filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n") }
+  func settingsTab(_ n: Int) { let t = d.settings.tabs; t.selectedSegment = n; t.sendAction(t.action, to: t.target) }
+  func trayTitles() -> [String] { let m = NSMenu(); d.menuNeedsUpdate(m); return m.items.filter { $0.isEnabled && !$0.isSeparatorItem }.map(\.title) }
+  func overlap() -> Bool { let v = views().filter { $0.superview === top()?.contentView && !$0.isHidden && $0.frame.height > 0 && ($0 is NSControl) }; return v.indices.contains { i in v.indices.contains { $0 != i && v[i].alignmentRect(forFrame: v[i].frame).insetBy(dx: 1, dy: 1).intersects(v[$0].alignmentRect(forFrame: v[$0].frame).insetBy(dx: 1, dy: 1)) } } }
   func settingsPress(_ t: String) {
     guard let b = subs(d.settings.window.contentView!).compactMap({ $0 as? NSButton }).first(where: { $0.title == t && !$0.isHiddenOrHasHiddenAncestor }) else { check("설정에 버튼 있음: \(t)", false); return }
     b.performClick(nil)
@@ -165,12 +168,17 @@ func startSelfTest(_ d: App) {
     { later { p0.prompt(3) } },
     { let note = views().compactMap { $0 as? NSTextField }.first { $0.isEditable }!
       note.stringValue = "SVN 커밋"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: note)
-      check("설명에 맞춰 아이콘 추천", iconButton()?.title == "자동: 커밋"); snap(top()?.contentView, "editor"); let b = iconButton(); later { b?.performClick(nil) } },
+      check("설명에 맞춰 아이콘 추천", iconButton()?.title == "자동: 커밋"); snap(top()?.contentView, "editor")
+      let box = { views().first { ($0 as? NSButton)?.title == "이 키에 단축키 표시" } }, low = top()!.contentView!.frame.height
+      check("덜 쓰는 항목은 접혀 있음", box()?.isHidden == true && !overlap()); press("더 보기: 색, 이어서 입력, 표시")
+      check("펼치면 보임", box()?.isHidden == false && !overlap() && top()!.contentView!.frame.height > low); snap(top()?.contentView, "editor-more")
+      check("펼쳐도 배열을 가리지 않음", !p0.win.frame.insetBy(dx: 1, dy: 1).intersects(top()!.frame.insetBy(dx: 14, dy: 14)))
+      press("접기"); check("다시 접힘", box()?.isHidden == true); let b = iconButton(); later { b?.performClick(nil) } },
     { check("아이콘 고르기 창", text().contains("아이콘 고르기") && !buttonOn("글자로 쓰기")); snap(NSApp.modalWindow?.contentView, "icons")
       let f = views().compactMap { $0 as? NSSearchField }.first!; f.stringValue = "없는말"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: f); check("찾은 것이 없으면 안내", text().contains("맞는 아이콘이 없습니다"))
       f.stringValue = "copy"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: f)
       let hits = views().compactMap { $0 as? NSButton }.filter { $0.toolTip != nil }; check("영어로도 찾음", hits.map(\.toolTip) == ["복사"]); hits.first?.performClick(nil) },
-    { check("고른 아이콘 표시", iconButton()?.title == "복사"); swatch("보라"); snap(top()?.contentView, "editor2"); press("완료") },
+    { check("고른 아이콘 표시", iconButton()?.title == "복사"); press("더 보기: 색, 이어서 입력, 표시"); swatch("보라"); snap(top()?.contentView, "editor2"); press("완료") },
     { check("아이콘과 색 저장", p0.pad.layout_[3] == Cell("⇧⌘R", "SVN 커밋", icon: "copy", color: "purple") && file().contains("\"icon\" : \"copy\"") && file().contains("\"color\" : \"purple\"")); later { p0.prompt(3) } },
     { let b = iconButton(); later { b?.performClick(nil) } },
     { let f = views().compactMap { $0 as? NSTextField }.first { $0.placeholderString == "🚀, PR" }!; f.stringValue = "ABCD"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: f)
@@ -226,10 +234,14 @@ func startSelfTest(_ d: App) {
     // 설정 창
     { let e = NSEvent.mouseEvent(with: .rightMouseDown, location: p0.pad.convert(NSPoint(x: 30, y: 30), to: nil), modifierFlags: [], timestamp: 0, windowNumber: p0.win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
       let t = p0.pad.menu(for: e)!.items.map(\.title).filter { !$0.isEmpty }; check("짧은 우클릭 메뉴", t == ["윗줄 왼쪽 키 고치기…", "편집 모드", "설정…", "종료"]); print("     ", t)
-      p0.openSettings() },
+      check("메뉴 막대 메뉴", trayTitles() == ["배열 창 보이기", "편집 모드", "설정…", "종료"])
+      p0.pad.inside = true; check("마우스를 올리면 버튼이 나옴", !p0.pad.bar.isHidden && p0.pad.bounds.contains(p0.pad.bar.frame)); p0.pad.layoutSubtreeIfNeeded(); snap(p0.pad, "hover")
+      let b = p0.pad.bar.subviews.compactMap { $0 as? NSButton }; b[0].performClick(nil); check("편집 버튼", p0.pad.editing && p0.pad.bar.isHidden); p0.setEditing(false); check("편집이 끝나면 다시 나옴", !p0.pad.bar.isHidden)
+      p0.pad.inside = false; check("마우스가 나가면 숨김", p0.pad.bar.isHidden); b[1].performClick(nil) },
     { let v = subs(d.settings.window.contentView!); snap(d.settings.window.contentView, "settings1")
-      check("설정 창이 열림", d.settings.window.isVisible && settingsText().contains("키 3×2, 노브 1개") && settingsText().contains("연결됨"))
-      let s = v.compactMap { $0 as? NSSegmentedControl }.first!; s.selectedSegment = 2; s.sendAction(s.action, to: s.target); check("크기 바꾸기", d.scale == 140 && fits()); s.selectedSegment = 1; s.sendAction(s.action, to: s.target)
+      check("모양부터 열림", settingsText().contains("불투명도") && !settingsText().contains("USB")); settingsTab(1); snap(d.settings.window.contentView, "settings-pad")
+      check("설정 창이 열림", d.settings.window.isVisible && !settingsText().contains("불투명도") && settingsText().contains("키 3×2, 노브 1개") && settingsText().contains("연결됨"))
+      settingsTab(0); let s = v.compactMap { $0 as? NSSegmentedControl }.first { $0.segmentCount == 3 }!; s.selectedSegment = 2; s.sendAction(s.action, to: s.target); check("크기 바꾸기", d.scale == 140 && fits()); s.selectedSegment = 1; s.sendAction(s.action, to: s.target)
       let o = v.compactMap { $0 as? NSSlider }.first!; o.integerValue = 72; o.sendAction(o.action, to: o.target); check("불투명도는 5% 단위로 바로 적용", d.opacity == 70 && abs(p0.pad.backAlpha - 0.7) < 0.001 && settingsText().contains("70%")); d.setOpacity(100)
       let m = v.compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains("항상 위") }!; m.selectItem(withTitle: "항상 위"); m.sendAction(m.action, to: m.target); check("창 위치 바꾸기", d.mode == 2 && p0.win.level == .floating)
       let k = v.compactMap { $0 as? NSButton }.first { $0.title == "키에 단축키 표시" }!, size = p0.win.frame.size, key = Cell("⌃C", "복사"), bare = Cell("⌃C", "")
@@ -237,7 +249,7 @@ func startSelfTest(_ d: App) {
       check("단축키 숨기기", !d.showKeys && ud.object(forKey: "showKeys") as? Bool == false && p0.pad.subtitle(key).isEmpty && p0.pad.subtitle(bare).isEmpty && p0.win.frame.size == size); snap(p0.pad, "nokeys")
       p0.setEditing(true); check("편집하는 동안에는 단축키가 보임", p0.pad.subtitle(key) == "⌃C"); p0.setEditing(false); check("편집이 끝나면 다시 숨김", p0.pad.subtitle(key).isEmpty)
       k.performClick(nil); check("단축키 다시 표시", d.showKeys && p0.pad.subtitle(key) == "⌃C")
-      later { settingsPress("바꾸기…") } },
+      settingsTab(1); later { settingsPress("바꾸기…") } },
     { check("설정에서 배열 바꾸기", text().contains("키패드 배열")); press("취소") },
     { p0.setEditing(true); d.settings.window.makeKey(); post(3, .command, d.settings.window) },
     { check("설정 창의 키는 편집에 쓰지 않음", d.editor == nil && p0.pad.editing); post(53, [], d.settings.window) },
@@ -246,7 +258,7 @@ func startSelfTest(_ d: App) {
     { check("추가한 키패드가 설정에 나옴", settingsText().contains("키패드 2") && settingsText().contains("아직 지정하지 않음")); snap(d.settings.window.contentView, "settings2"); d.settings.window.close() },
     { check("창 두 개와 이름", d.pads.count == 2 && p0.pad.title == "키패드 1" && p1.pad.title == "키패드 2" && fits())
       check("창이 겹치지 않음", !p0.win.frame.intersects(p1.win.frame)); check("설정 파일도 따로", FileManager.default.fileExists(atPath: folder.appendingPathComponent("keys-2.json").path))
-      snap(p0.pad, "pad1"); ports = []; plugged = [USBPad(entry: 1, port: A), USBPad(entry: 2, port: B)]; edit0(p1) },
+      check("메뉴 막대에 키패드마다", trayTitles().contains("키패드 2 · 편집 모드")); snap(p0.pad, "pad1"); ports = []; plugged = [USBPad(entry: 1, port: A), USBPad(entry: 2, port: B)]; edit0(p1) },
     { check("안내에 이름 표시", text().contains("키패드 2 · ")); top()?.makeFirstResponder(recorder()); key(3, [.command]) },
     { check("새 창은 점으로 시작", text().contains("아직 키패드에 보내지 않았습니다")); send(p1) },
     { check("모르면 다시 꽂으라고 물음", title().contains("'키패드 2'의 키패드를 뺐다가") && ports.isEmpty); snap(NSApp.modalWindow?.contentView, "port")
@@ -284,7 +296,7 @@ func startSelfTest(_ d: App) {
     { check("빈 배열에 연결되면 물음", text().contains("키를 눌러 채울까요")); press("나중에") },
     { later { d.offerFill() } },
     { check("한 번만 물음", NSApp.modalWindow == nil); sent = []; p0.openSettings(); later { settingsPress("키를 눌러 채우기…") } },
-    { check("채우기 시작", d.fill != nil && !d.settings.window.isVisible && p0.pad.editing && text().contains("윗줄 왼쪽 키를 누르세요") && footerButton() == nil && p0.pad.selected == 0); key(8, [.command]) },
+    { check("채우기 시작", d.fill != nil && !d.settings.window.isVisible && p0.pad.editing && text().contains("윗줄 왼쪽 키를 누르세요") && trayTitles() == ["배열 창 보이기", "종료"] && p0.pad.subviews.filter { $0 is NSButton && !$0.isHidden }.count == 1 && p0.pad.selected == 0); key(8, [.command]) },
     { check("들어온 값으로 채우고 다음 칸으로", p0.pad.layout_[0] == Cell("⌘C", "복사") && text().contains("2 / 9") && !file().contains("cmd+c")); key(8, [.command]); key(8, [.command]) },
     { check("이어서 들어온 같은 입력은 무시", d.fill?.session.step == 1 && text().contains("2 / 9")); later { d.fill?.got("⌘C") } },
     { check("이미 넣은 값이면 확인", text().contains("이미 넣었습니다") && views().contains { ($0 as? NSButton)?.title == "이 칸도 같음" && !$0.isHidden }); snap(top()?.contentView, "fill-same")
@@ -321,7 +333,7 @@ func startSelfTest(_ d: App) {
       p0.pad.layout_ = sample(Grid()); try? p0.save(); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); p0.setEditing(true); p0.setEditing(false); snap(p0.pad, "white-3x2")
       d.setOpacity(30); snap(p0.pad, "white-3x2-30"); d.setOpacity(100); p0.setEditing(true); d.infos[0].sent?[3] = nil; p0.pad.selected = 1; p0.changed(); p0.pad.layoutSubtreeIfNeeded(); snap(p0.pad, "white-3x2-edit"); p0.pad.selected = nil; p0.setEditing(false)
       p0.setWhite(false); check("다시 검정으로", !p0.pad.white && d.infos[0].cap == nil); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); snap(p0.pad, "black-3x2"); d.setOpacity(30); snap(p0.pad, "black-3x2-30"); p0.setEditing(true); p0.pad.layoutSubtreeIfNeeded(); snap(p0.pad, "all-sent-30"); d.setOpacity(100); p0.pad.layoutSubtreeIfNeeded(); snap(p0.pad, "all-sent")
-      let shown = { p0.pad.subviews.filter { !$0.isHidden }.count }; check("다 보냈으면 보내기 버튼 대신 상태 표시", shown() == 1); d.infos[0].sent?[3] = nil; p0.changed(); check("보낼 것이 있으면 버튼 표시", shown() == 2); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); p0.setEditing(false); later { p0.editLayout() } },
+      let shown = { p0.pad.subviews.filter { $0 is NSButton && !$0.isHidden }.count }; check("다 보냈으면 보내기 버튼 대신 상태 표시", shown() == 1); d.infos[0].sent?[3] = nil; p0.changed(); check("보낼 것이 있으면 버튼 표시", shown() == 2); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); p0.setEditing(false); later { p0.editLayout() } },
     { choose("4×3, 노브 2개"); snap(NSApp.modalWindow?.contentView, "layout-4x3"); press("저장") },
     { let l = p0.pad.layout_; check("4×3에 노브 2개", l.grid == Grid(columns: 4, rows: 3, knobs: [.right, .right]) && fits() && p0.pad.geo.panels.allSatisfy { Geometry.style($0) == .dial })
       p0.pad.layout_ = sample(l.grid); try? p0.save(); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); snap(p0.pad, "black-4x3"); p0.setWhite(true); snap(p0.pad, "white-4x3"); p0.setWhite(false)
@@ -329,9 +341,10 @@ func startSelfTest(_ d: App) {
       p0.pad.layout_ = sample(Grid(columns: 3, rows: 2, knobs: [.top])); try? p0.save(); p0.setEditing(true); p0.setEditing(false); snap(p0.pad, "black-top")
       p0.pad.layout_ = keep; try? p0.save(); d.infos[0].sent = keep.asSent; p0.changed() },
     { ud.set(80, forKey: "scale"); p0.pad.layout_.grid = Grid(columns: 1, rows: 2, knobs: []); try? p0.save(); p0.setEditing(true); p0.pad.layoutSubtreeIfNeeded()
-      let b = subs(p0.pad).compactMap { $0 as? NSButton }.map(\.frame), keys = [0, 1].map(p0.pad.rect), inside = p0.pad.bounds
+      let b = p0.pad.subviews.compactMap { $0 as? NSButton }.map(\.frame), keys = [0, 1].map(p0.pad.rect), inside = p0.pad.bounds
       check("버튼 글자가 잘리지 않음", subs(p0.pad).compactMap { $0 as? NSButton }.allSatisfy { $0.fittingSize.width <= $0.frame.width + 0.5 })
-      check("좁은 배열에서도 버튼이 들어감", fits() && b.count == 2 && b.allSatisfy(inside.contains) && !b[0].intersects(b[1]) && !b.contains { x in keys.contains { $0.intersects(x) } }); snap(p0.pad, "narrow"); p0.setEditing(false) },
+      check("좁은 배열에서도 버튼이 들어감", fits() && b.count == 2 && b.allSatisfy(inside.contains) && !b[0].intersects(b[1]) && !b.contains { x in keys.contains { $0.intersects(x) } }); snap(p0.pad, "narrow"); p0.setEditing(false); p0.pad.inside = true; check("좁은 배열에서도 마우스 버튼이 들어감", p0.pad.bounds.contains(p0.pad.bar.frame)); p0.pad.inside = false
+      p0.pad.layout_ = sample(Grid()); try? p0.save(); d.infos[0].sent = p0.pad.layout_.asSent; p0.setEditing(true); p0.setEditing(false); snap(p0.pad, "small"); d.setShowKeys(false); p0.setEditing(true); p0.pad.layoutSubtreeIfNeeded(); snap(p0.pad, "small-hidden-edit"); p0.setEditing(false) },
     { try? FileManager.default.removeItem(at: folder); ud.removePersistentDomain(forName: suite); print(failures == 0 ? "PASS" : "FAILED: \(failures)"); exit(failures == 0 ? 0 : 1) },
   ]
   RunLoop.main.add(Timer(timeInterval: 0.5, repeats: true) { _ in steps.removeFirst()() }, forMode: .common)

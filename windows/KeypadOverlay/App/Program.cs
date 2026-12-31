@@ -29,7 +29,8 @@ namespace Keypad.App
                 var c = new Controller(folder);
                 var wait = ThreadPool.RegisterWaitForSingleObject(show, (s, t) => app.Dispatcher.BeginInvoke(new Action(c.ShowAll)), null, -1, false);
                 c.Start();
-                int code = app.Run();
+                int code;
+                using (new Tray(c)) code = app.Run();
                 wait.Unregister(null);
                 return code;
             }

@@ -19,7 +19,11 @@ final class Pad: NSView {
     let plate = 0.94 * backAlpha, want = 0.94 * capAlpha
     look.plate.withAlphaComponent(1 - (1 - want) / (1 - plate)).setFill(); NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
   }
-  private var allSent: Bool { editing && !preview && owner.map { !$0.filling && $0.unsent.isEmpty } ?? false }
+  // 편집 모드에서 보낼 것이 없을 때 보내기 버튼 자리에 적는 상태
+  private var state: String? {
+    guard editing, !preview, let w = owner else { return nil }
+    return w.filling ? (stacked ? "채우는 중" : "키를 눌러 채우는 중") : w.unsent.isEmpty ? "✓ 모두 보냄" : nil
+  }
   var showKeys = true { didSet { needsDisplay = true } }
   var title = "" { didSet { needsDisplay = true } }  // 비어 있지 않으면 위에 이름 줄을 둔다.
   private var header: CGFloat { title.isEmpty ? 0 : 15 }
@@ -69,7 +73,7 @@ final class Pad: NSView {
     if !preview { addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)) }
   }
   override func mouseMoved(with e: NSEvent) { hover = editing ? index(at: point(e)) : nil }
-  override func mouseExited(with e: NSEvent) { if drag == nil { hover = nil } }
+  override func mouseExited(with e: NSEvent) { inside = false; if drag == nil { hover = nil } }
 
   // ---- 편집 모드의 버튼 줄. 좁은 배열에서는 두 줄로 놓는다.
   private var stacked: Bool { geo.size.width < 300 }
@@ -78,18 +82,26 @@ final class Pad: NSView {
   private lazy var endButton = NSButton(title: "편집 끝내기", target: owner, action: #selector(PadWindow.toggleEdit))
   func updateButtons() {
     guard !preview, owner != nil else { return }
+    if bar.superview == nil { addSubview(bar) }
+    bar.isHidden = !inside || editing || NSApp.modalWindow != nil
     for b in [sendButton, endButton] where b.superview == nil {
       b.bezelStyle = .rounded; b.controlSize = .small; b.font = .systemFont(ofSize: 11); b.appearance = NSAppearance(named: .darkAqua); addSubview(b)
     }
     let n = editing ? owner!.unsent.count : 0
     let fill = owner!.filling
-    sendButton.title = fill ? (stacked ? "채우는 중" : "키를 눌러 채우는 중") : stacked ? "보내기 \(n)" : "키패드에 보내기 (\(n))"; sendButton.isEnabled = n > 0
+    sendButton.title = stacked ? "보내기 \(n)" : "키패드에 보내기 (\(n))"; sendButton.isEnabled = n > 0
     sendButton.bezelColor = n > 0 ? PadLook.send : nil
     endButton.isEnabled = !fill; endButton.title = stacked ? "끝내기" : "편집 끝내기"
-    sendButton.isHidden = !editing || allSent; endButton.isHidden = !editing; needsLayout = true
+    sendButton.isHidden = state != nil || !editing; endButton.isHidden = !editing; needsLayout = true
   }
+  // ---- 마우스를 올리면 오른쪽 위에 나오는 편집, 설정 버튼
+  var inside = false { didSet { if inside != oldValue { updateButtons() } } }
+  private(set) lazy var bar = HoverBar([("pencil", "편집 모드", #selector(PadWindow.toggleEdit)), ("gearshape", "설정", #selector(PadWindow.openSettings))], target: owner)
+  override func mouseEntered(with e: NSEvent) { inside = true }
+
   override func layout() {
     super.layout()
+    bar.setFrameOrigin(NSPoint(x: bounds.width - bar.frame.width - 5, y: 5))
     guard editing, !preview else { return }
     let f = bounds.width / base.width, m = 8 * f - (stacked ? 5 : 0), h: CGFloat = 22, y = (geo.size.height + header) * f - 4 * f, w = bounds.width - m * 2
     if stacked { sendButton.frame = NSRect(x: m, y: y + 2, width: w, height: h); endButton.frame = NSRect(x: m, y: y + 2 + 28 * f, width: w, height: h) }
@@ -121,9 +133,9 @@ final class Pad: NSView {
     for (n, p) in g.panels.enumerated() { drawKnob(p, g.actions[n], layout_.knobs[n]) }
     if editing { drawBacking(NSRect(x: 4, y: g.size.height - 5, width: base.width - 8, height: footer)) }
     // 보낼 것이 없으면 누를 수 없는 버튼 대신 상태를 적는다.
-    if allSent {
+    if let state {
       let f = base.width / bounds.width, b = sendButton.frame
-      drawText("✓ 모두 보냄", NSRect(x: b.minX * f, y: b.minY * f - header, width: b.width * f, height: b.height * f), 11 * f, .medium, PadLook.onPlate, min: 8)
+      drawText(state, NSRect(x: b.minX * f, y: b.minY * f - header, width: b.width * f, height: b.height * f), 11 * f, .medium, PadLook.onPlate, min: 8)
     }
     // 키패드에 아직 보내지 않은 칸
     for i in owner?.unsent ?? [] {
@@ -179,8 +191,17 @@ final class Pad: NSView {
     let line = { (h: CGFloat) -> NSRect in defer { y += h }; return NSRect(x: cap.minX + 2, y: y, width: cap.width - 4, height: h) }
     icon?.draw(in: line(iconH).insetBy(dx: 0, dy: 1), 15 * big, ink)
     drawText(name, line(nameH), (icon == nil ? 14 : 12) * big, .semibold, ink, min: 8.5)
-    // 편집하는 동안에만 보이는 단축키는 흐리게
-    drawText(combo, line(comboH), 10, .regular, shows(c) ? sub : sub.withAlphaComponent(look.faded), min: 8)
+    guard !combo.isEmpty else { return }
+    var r = line(comboH)
+    // "작게"에서도 화면에서 9pt로 보이게 하고, 길면 7pt까지 줄인다.
+    let f = preview ? 1 : min(1, bounds.width / base.width), size = max(10, 9 / f)
+    // 편집하는 동안에만 보이는 단축키에는 숨김 표시를 붙인다.
+    if !shows(c) {
+      let w = min(r.width - 14, (combo as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)]).width + 2)
+      r = NSRect(x: r.midX - (w - 14) / 2, y: r.minY, width: w, height: r.height)
+      drawSymbol("eye.slash", in: NSRect(x: r.minX - 14, y: r.minY, width: 12, height: r.height), 8, sub)
+    }
+    drawText(combo, r, size, .regular, sub, min: max(8, 7 / f))
   }
 
   private func drawKnob(_ p: NSRect, _ at: [NSRect], _ cells: [Cell]) {
@@ -236,5 +257,23 @@ final class Pad: NSView {
     m.addItem(.separator()); add("설정…", #selector(PadWindow.openSettings))
     m.addItem(.separator()); add("종료", #selector(App.quit))
     return m
+  }
+}
+
+// 배열 위에 겹쳐 뜨는 작은 버튼들. 앱이 뒤에 있어도 한 번에 눌리게 한다.
+final class HoverBar: NSView {
+  private final class Button: NSButton { override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true } }
+  init(_ items: [(symbol: String, title: String, action: Selector)], target: AnyObject?) {
+    super.init(frame: NSRect(x: 0, y: 0, width: 28 * items.count + 4, height: 28))
+    for (n, i) in items.enumerated() {
+      let b = Button(image: symbolImage(i.symbol, 13, .white) ?? NSImage(), target: target, action: i.action)
+      b.isBordered = false; b.imagePosition = .imageOnly; b.toolTip = i.title; b.setAccessibilityLabel(i.title)
+      b.frame = NSRect(x: 2 + 28 * n, y: 1, width: 28, height: 26); addSubview(b)
+    }
+  }
+  required init?(coder: NSCoder) { nil }
+  override func draw(_ d: NSRect) {
+    let p = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+    NSColor(white: 0.08, alpha: 0.94).setFill(); p.fill(); NSColor(white: 1, alpha: 0.3).setStroke(); p.stroke()
   }
 }

@@ -54,6 +54,11 @@ namespace Keypad.App
             c.DrawText(t, new Point(r.X, r.Y + (r.Height - t.Height) / 2));
         }
 
+        public static double TextWidth(double dpi, string s, double size)
+        {
+            return new FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), size, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
+        }
+
         // 마우스를 올려도 색이 바뀌지 않는 납작한 버튼
         public static Button Flat(object content)
         {
@@ -100,7 +105,8 @@ namespace Keypad.App
     sealed class IconView : FrameworkElement
     {
         IconDef def;
+        public Brush Brush = SystemColors.ControlTextBrush;
         public IconDef Def { get { return def; } set { def = value; Visibility = value == null ? Visibility.Collapsed : Visibility.Visible; InvalidateVisual(); } }
-        protected override void OnRender(DrawingContext c) { if (def != null) Ui.Shape(c, def.Path, new Rect(RenderSize), RenderSize.Height, SystemColors.ControlTextBrush); }
+        protected override void OnRender(DrawingContext c) { if (def != null) Ui.Shape(c, def.Path, new Rect(RenderSize), RenderSize.Height, Brush); }
     }
 }

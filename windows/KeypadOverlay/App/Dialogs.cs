@@ -249,7 +249,7 @@ namespace Keypad.App
         public readonly TextBox Ids = new TextBox { Width = 230, Padding = new Thickness(3) };
         public readonly Button Save;
         readonly TextBlock message = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, MinHeight = 34, Margin = new Thickness(0, 8, 0, 0) };
-        readonly PadView preview = new PadView();
+        readonly PadView preview = new PadView { Preview = true };
         readonly PadLayout layout;
         bool filling;
 

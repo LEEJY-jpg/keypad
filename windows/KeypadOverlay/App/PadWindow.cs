@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -21,6 +22,10 @@ namespace Keypad.App
         public readonly PadInfo Info;
         public readonly string ConfigFile;
         public readonly Button SendButton = Ui.Flat(""), EndButton = Ui.Flat("편집 끝내기");
+        // 마우스를 올리면 오른쪽 위에 나오는 편집, 설정 버튼
+        public readonly Border Bar;
+        public readonly Button EditTool, SettingsTool;
+        bool inside;
         public bool Valid { get; private set; }
         readonly Controller app;
         double lift; // 편집 버튼 줄이 화면에 들어오도록 창을 올린 만큼
@@ -35,6 +40,10 @@ namespace Keypad.App
             foreach (var b in new[] { SendButton, EndButton }) { b.Focusable = false; b.Height = 22; b.Foreground = Brushes.White; b.Background = Ui.Gray(0.36); over.Children.Add(b); }
             SendButton.Click += (s, e) => SendAll();
             EndButton.Click += (s, e) => EndEditing();
+            EditTool = Tool("edit", "편집 모드", () => { if (!View.Editing) SetEditing(true); });
+            SettingsTool = Tool("settings", "설정", () => app.OpenSettings(this));
+            Bar = new Border { Child = Ui.Line(EditTool, SettingsTool), Background = Ui.Gray(0.08, 0.94), BorderBrush = Ui.Gray(1, 0.3), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(1), Visibility = Visibility.Collapsed };
+            Canvas.SetRight(Bar, 5); Canvas.SetTop(Bar, 5); over.Children.Add(Bar);
             var root = new Grid(); root.Children.Add(View); root.Children.Add(over);
             Content = root;
             SizeChanged += (s, e) => PlaceButtons();
@@ -64,6 +73,18 @@ namespace Keypad.App
             Loaded += (s, e) => MoveTo(Left, Top);
             UpdateButtons();
         }
+
+        static Button Tool(string icon, string tip, Action act)
+        {
+            var b = Ui.Flat(new IconView { Brush = Brushes.White, Def = IconTable.Icons.First(d => d.Name == icon), Width = 16, Height = 16 });
+            b.Width = 28; b.Height = 24; b.Focusable = false; b.ToolTip = tip; AutomationProperties.SetName(b, tip);
+            b.Click += (s, e) => Controller.Later(act);
+            return b;
+        }
+        protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); Hover(true); }
+        protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); Hover(false); }
+        // 자체 시험에서도 쓴다.
+        public void Hover(bool on) { inside = on; Bar.Visibility = on && !View.Editing ? Visibility.Visible : Visibility.Collapsed; }
 
         IntPtr Handle { get { return new WindowInteropHelper(this).Handle; } }
         Size Wanted { get { return new Size(View.Base.Width * app.Prefs.Scale / 100.0, View.Base.Height * app.Prefs.Scale / 100.0); } }
@@ -265,12 +286,12 @@ namespace Keypad.App
             SendButton.Content = Filling ? (narrow ? "채우는 중" : "키를 눌러 채우는 중") : n == 0 ? "✓ 모두 보냄" : narrow ? $"보내기 {n}" : $"키패드에 보내기 ({n})";
             EndButton.Content = narrow ? "끝내기" : "편집 끝내기";
             SendButton.IsEnabled = n > 0; EndButton.IsEnabled = !Filling;
-            // 보낼 것이 없으면 꺼진 버튼이 아니라 상태 글자로 보이게 한다.
-            bool allSent = n == 0 && !Filling;
-            SendButton.Background = n > 0 ? Ui.Rgb(PadLook.Send) : allSent ? Brushes.Transparent : Ui.Gray(0.36);
-            SendButton.Foreground = allSent ? Ui.Rgb(PadLook.OnPlate) : Brushes.White;
-            SendButton.Opacity = Filling ? 0.6 : 1; EndButton.Opacity = Filling ? 0.6 : 1;
+            // 보낼 것이 없거나 채우는 중이면 꺼진 버튼이 아니라 상태 글자로 보이게 한다.
+            SendButton.Background = n > 0 ? Ui.Rgb(PadLook.Send) : Brushes.Transparent;
+            SendButton.Foreground = n > 0 ? Brushes.White : Ui.Rgb(PadLook.OnPlate);
+            EndButton.Opacity = Filling ? 0.6 : 1;
             SendButton.Visibility = EndButton.Visibility = View.Editing ? Visibility.Visible : Visibility.Collapsed;
+            Hover(inside);
             PlaceButtons();
         }
 

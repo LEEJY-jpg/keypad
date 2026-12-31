@@ -121,6 +121,7 @@ namespace Keypad.App
 
         // ---- 크기, 불투명도, 창 위치 방식은 모든 창에 함께 적용한다.
         public void SetScale(int v) { Prefs.Scale = v; Prefs.Save(); foreach (var p in Pads) p.Fit(); }
+        public void SetShowKeys(bool v) { Prefs.ShowKeys = v; Prefs.Save(); foreach (var p in Pads) p.View.ShowKeys = v; }
         public void SetOpacity(int v) { Prefs.Opacity = v; Prefs.Save(); foreach (var p in Pads) p.View.BackAlpha = v / 100.0; }
         public void SetMode(int v) { Prefs.Mode = v; Prefs.Save(); foreach (var p in Pads) p.ApplyMode(); }
 

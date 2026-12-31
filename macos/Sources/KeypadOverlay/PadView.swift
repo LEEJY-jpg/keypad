@@ -10,6 +10,7 @@ final class Pad: NSView {
   weak var owner: PadWindow?
   // 불투명도는 배경에만 적용해서 글자는 또렷하게 둔다.
   var backAlpha: CGFloat = 1 { didSet { needsDisplay = true } }
+  var showKeys = true { didSet { needsDisplay = true } }
   var title = "" { didSet { needsDisplay = true } }  // 비어 있지 않으면 위에 이름 줄을 둔다.
   private var header: CGFloat { title.isEmpty ? 0 : 15 }
   var geo: Geometry { Geometry(layout_.grid) }
@@ -138,19 +139,23 @@ final class Pad: NSView {
   private let sub = NSColor(white: 0.8, alpha: 1)
 
   // 아이콘, 설명, 단축키를 있는 것만 가운데에 쌓는다.
+  // 설명 아래에 적을 단축키. 설명이 없으면 이름 자리에 단축키가 나오고, 숨겼어도 편집하는 동안에는 보인다.
+  func subtitle(_ c: Cell) -> String { c.label.isEmpty || !(showKeys || editing) ? "" : c.shortcut }
   private func drawKey(_ r: NSRect, _ c: Cell, _ color: CellColor?) {
     (color?.color ?? NSColor(white: 0.23, alpha: 1)).withAlphaComponent(backAlpha).setFill()
     NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
-    let icon = Icon.of(c), name = c.label.isEmpty ? c.shortcut : c.label, combo = c.label.isEmpty ? "" : c.shortcut
+    let icon = Icon.of(c), name = c.label.isEmpty ? c.shortcut : c.label, combo = subtitle(c)
     if name.isEmpty && icon == nil {
       if editing { drawSymbol("plus", in: r, 14, NSColor(white: 0.6, alpha: 1)) }
       return
     }
-    let iconH: CGFloat = icon == nil ? 0 : 21, nameH: CGFloat = icon == nil ? 19 : 16, comboH: CGFloat = combo.isEmpty ? 0 : 13
+    // 단축키를 숨겨 자리가 남으면 아이콘과 설명을 조금 키운다.
+    let big: CGFloat = combo.isEmpty && !c.label.isEmpty && !c.shortcut.isEmpty ? 1.15 : 1
+    let iconH: CGFloat = icon == nil ? 0 : 21 * big, nameH: CGFloat = (icon == nil ? 19 : 16) * big, comboH: CGFloat = combo.isEmpty ? 0 : 13
     var y = r.midY - (iconH + nameH + comboH) / 2
     let line = { (h: CGFloat) -> NSRect in defer { y += h }; return NSRect(x: r.minX + 3, y: y, width: r.width - 6, height: h) }
-    icon?.draw(in: line(iconH).insetBy(dx: 0, dy: 1), 15, .white)
-    drawText(name, line(nameH), icon == nil ? 14 : 12, .semibold, .white, min: 8.5)
+    icon?.draw(in: line(iconH).insetBy(dx: 0, dy: 1), 15 * big, .white)
+    drawText(name, line(nameH), (icon == nil ? 14 : 12) * big, .semibold, .white, min: 8.5)
     drawText(combo, line(comboH), 10, .regular, sub, min: 8)
   }
 

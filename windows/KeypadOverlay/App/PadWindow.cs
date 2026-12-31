@@ -39,7 +39,7 @@ namespace Keypad.App
             Content = root;
             SizeChanged += (s, e) => PlaceButtons();
 
-            View.BackAlpha = c.Prefs.Opacity / 100.0;
+            View.BackAlpha = c.Prefs.Opacity / 100.0; View.ShowKeys = c.Prefs.ShowKeys;
             View.Unsent = () => Unsent;
             View.Filling = () => Filling ? app.Fill.Session : null;
             View.Touched = () => { if (app.Editor != null) app.Editor.Finish(true); };

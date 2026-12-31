@@ -34,6 +34,8 @@ namespace Keypad.App
         public int Selected { get { return selected; } set { selected = value; InvalidateVisual(); } }
         // 불투명도는 배경에만 적용해서 글자는 또렷하게 둔다.
         public double BackAlpha { get { return backAlpha; } set { backAlpha = value; InvalidateVisual(); } }
+        bool showKeys = true;
+        public bool ShowKeys { get { return showKeys; } set { showKeys = value; InvalidateVisual(); } }
         // 비어 있지 않으면 위에 이름 줄을 둔다.
         public string Title { get { return title; } set { title = value; InvalidateVisual(); } }
 
@@ -156,20 +158,25 @@ namespace Keypad.App
         }
 
         // 아이콘, 설명, 단축키를 있는 것만 가운데에 쌓는다.
+        // 설명 아래에 적을 단축키. 설명이 없으면 이름 자리에 단축키가 나오고, 숨겼어도 편집하는 동안에는 보인다.
+        public string Subtitle(Cell cell) { return cell.Label.Length == 0 || !(showKeys || editing) ? "" : Shortcut.Show(cell.Shortcut); }
+
         void DrawKey(DrawingContext c, Rect r, Cell cell, CellColor color)
         {
             c.DrawRoundedRectangle(color == null ? Ui.Gray(0.23, backAlpha) : Ui.Rgb(color.Rgb, backAlpha), null, r, 8, 8);
             var icon = Icons.Of(cell);
-            string keys = Shortcut.Show(cell.Shortcut), name = cell.Label.Length == 0 ? keys : cell.Label, combo = cell.Label.Length == 0 ? "" : keys;
+            string keys = Shortcut.Show(cell.Shortcut), name = cell.Label.Length == 0 ? keys : cell.Label, combo = Subtitle(cell);
             if (name.Length == 0 && icon == null)
             {
                 if (editing) Ui.Shape(c, "M12 5v14M5 12h14", r, 14, Ui.Gray(0.6));
                 return;
             }
-            double iconH = icon == null ? 0 : 21, nameH = icon == null ? 19 : 16, comboH = combo.Length == 0 ? 0 : 13;
+            // 단축키를 숨겨 자리가 남으면 아이콘과 설명을 조금 키운다.
+            double big = combo.Length == 0 && cell.Label.Length > 0 && keys.Length > 0 ? 1.15 : 1;
+            double iconH = icon == null ? 0 : 21 * big, nameH = (icon == null ? 19 : 16) * big, comboH = combo.Length == 0 ? 0 : 13;
             double x = r.X + 3, w = r.Width - 6, y = r.Y + (r.Height - iconH - nameH - comboH) / 2;
-            if (icon != null) Ui.Icon(c, Dpi, icon, new Rect(x, y + 1, w, iconH - 2), 15, Brushes.White);
-            Text(c, name, new Rect(x, y + iconH, w, nameH), icon == null ? 14 : 12, 8.5, FontWeights.SemiBold, Brushes.White);
+            if (icon != null) Ui.Icon(c, Dpi, icon, new Rect(x, y + 1, w, iconH - 2), 15 * big, Brushes.White);
+            Text(c, name, new Rect(x, y + iconH, w, nameH), (icon == null ? 14 : 12) * big, 8.5, FontWeights.SemiBold, Brushes.White);
             if (comboH > 0) Text(c, combo, new Rect(x, y + iconH + nameH, w, comboH), 10, 7.5, FontWeights.Normal, sub);
         }
 

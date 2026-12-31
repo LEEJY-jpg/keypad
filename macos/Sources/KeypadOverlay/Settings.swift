@@ -9,6 +9,7 @@ final class Settings: NSObject, NSWindowDelegate {
   private static let modes = [(2, "항상 위"), (1, "일반 창처럼 (다른 창에 가려짐)"), (0, "바탕화면에 붙이기 (맨 아래)")]
   private let size = NSSegmentedControl(labels: ["작게", "보통", "크게"], trackingMode: .selectOne, target: nil, action: nil)
   private let opacity = NSSlider(value: 100, minValue: 30, maxValue: 100, target: nil, action: nil), percent = NSTextField(labelWithString: "100%")
+  private let keys = NSButton(checkboxWithTitle: "키에 단축키 표시", target: nil, action: nil)
   private let mode = NSPopUpButton(), which = NSPopUpButton()
   private let name = NSTextField(labelWithString: ""), shape = NSTextField(labelWithString: ""), usb = NSTextField(labelWithString: "")
   private let knob = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -23,6 +24,7 @@ final class Settings: NSObject, NSWindowDelegate {
     func head(_ t: String) -> NSTextField { let l = label(t); l.font = .boldSystemFont(ofSize: 13); return l }
     size.target = self; size.action = #selector(pickSize); opacity.target = self; opacity.action = #selector(slide)
     opacity.widthAnchor.constraint(equalToConstant: 200).isActive = true
+    keys.target = self; keys.action = #selector(toggleKeys)
     percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
     for (v, t) in Self.modes { mode.addItem(withTitle: t); mode.lastItem!.tag = v }
     mode.target = self; mode.action = #selector(pickMode); which.target = self; which.action = #selector(pickPad)
@@ -34,6 +36,7 @@ final class Settings: NSObject, NSWindowDelegate {
       [label("크기"), size],
       [label("불투명도"), line(opacity, percent)],
       [label("창 위치"), mode],
+      [NSGridCell.emptyContentView, keys],
       [line1, NSGridCell.emptyContentView],
       [head("키패드"), NSGridCell.emptyContentView],
       [label("창"), which],
@@ -47,9 +50,9 @@ final class Settings: NSObject, NSWindowDelegate {
     ])
     grid.column(at: 0).xPlacement = .trailing; grid.rowAlignment = .none; grid.rowSpacing = 10; grid.columnSpacing = 12
     for r in 0..<grid.numberOfRows { grid.row(at: r).yPlacement = .center }
-    for r in [0, 5] { grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: r, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: r).xPlacement = .leading }
-    grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: 4, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: 4).xPlacement = .fill
-    whichRow = grid.row(at: 6); nameRow = grid.row(at: 7); knobRow = grid.row(at: 10)
+    for r in [0, 6] { grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: r, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: r).xPlacement = .leading }
+    grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: 5, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: 5).xPlacement = .fill
+    whichRow = grid.row(at: 7); nameRow = grid.row(at: 8); knobRow = grid.row(at: 11)
     let box = NSView(); grid.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(grid)
     NSLayoutConstraint.activate([grid.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 22), grid.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -22),
                                  grid.topAnchor.constraint(equalTo: box.topAnchor, constant: 18), grid.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -18), box.widthAnchor.constraint(greaterThanOrEqualToConstant: 400)])
@@ -73,7 +76,7 @@ final class Settings: NSObject, NSWindowDelegate {
     guard current != nil, app.pads.count == app.infos.count, !app.pads.isEmpty else { return }
     size.selectedSegment = Self.scales.firstIndex(of: app.scale) ?? -1
     opacity.integerValue = app.opacity; percent.stringValue = "\(app.opacity)%"
-    mode.selectItem(withTag: app.mode)
+    mode.selectItem(withTag: app.mode); keys.state = app.showKeys ? .on : .off
     let p = pad, many = app.pads.count > 1, g = p.pad.layout_.grid
     which.removeAllItems()
     for i in app.infos { which.menu!.addItem(NSMenuItem(title: i.name, action: nil, keyEquivalent: "")) }
@@ -104,6 +107,7 @@ final class Settings: NSObject, NSWindowDelegate {
   @objc private func pickSize() { app.setScale(Self.scales[size.selectedSegment]) }
   @objc private func slide() { let v = Int((opacity.doubleValue / 5).rounded()) * 5; app.setOpacity(v); percent.stringValue = "\(v)%" }
   @objc private func pickMode() { app.setMode(mode.selectedTag()) }
+  @objc private func toggleKeys() { app.setShowKeys(keys.state == .on) }
   @objc private func pickPad() { current = app.pads[which.indexOfSelectedItem]; refresh() }
 
   // 안내창이 뜨는 동작은 끝난 뒤 설정 창으로 돌아온다.

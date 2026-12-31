@@ -150,7 +150,15 @@ namespace Keypad.App
                 () => { var s = c.Settings; check("설정 창이 열림", textIn(s).Contains("키 3×2, 노브 1개") && textIn(s).Contains("연결됨")); snap((FrameworkElement)s.Content, "settings");
                     s.Scale.SelectedIndex = 2; s.Alpha.Value = 72; s.Mode.SelectedIndex = 0; },
                 () => { check("크기 바꾸기", c.Prefs.Scale == 140 && fits()); check("불투명도는 5% 단위로 바로 적용", c.Prefs.Opacity == 70 && Math.Abs(p0().View.BackAlpha - 0.7) < 0.001); check("창 위치 바꾸기", c.Prefs.Mode == 2 && p0().Topmost);
-                    c.Settings.Scale.SelectedIndex = 1; c.SetOpacity(100); pressIn(c.Settings, "배열 바꾸기…"); },
+                    c.Settings.Scale.SelectedIndex = 1; c.SetOpacity(100);
+                    var named = new Cell("ctrl+c", "복사"); var bare = new Cell("ctrl+c", ""); var box = c.Settings.ShowKeys; var before = p0().View.Base;
+                    Action<bool> tick = on => { box.IsChecked = on; box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
+                    check("단축키 표시가 기본", box.IsChecked == true && c.Prefs.ShowKeys && p0().View.Subtitle(named) == "Ctrl+C"); tick(false);
+                    check("단축키 숨기기", !c.Prefs.ShowKeys && !new Prefs(Path.Combine(data, "window.txt")).ShowKeys && p0().View.Subtitle(named) == "" && p0().View.Subtitle(bare) == "" && p0().View.Base == before);
+                    snap(p0().View, "nokeys");
+                    p0().View.Editing = true; check("편집하는 동안에는 단축키가 보임", p0().View.Subtitle(named) == "Ctrl+C"); p0().View.Editing = false; check("편집이 끝나면 다시 숨김", p0().View.Subtitle(named) == "");
+                    tick(true); check("단축키 다시 표시", c.Prefs.ShowKeys && p0().View.Subtitle(named) == "Ctrl+C");
+                    pressIn(c.Settings, "배열 바꾸기…"); },
                 () => { check("설정에서 배열 바꾸기", grid() != null); press("취소"); },
                 () => pressIn(c.Settings, "키패드 창 추가…"),
                 () => press("취소"),

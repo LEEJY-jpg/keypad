@@ -11,6 +11,7 @@ namespace Keypad.App
     {
         readonly string path;
         public int Scale = 100, Opacity = 100, Mode = 1;
+        public bool ShowKeys = true;
         public readonly double? X, Y; // 1.2.0 이하에서 저장한 창 위치. 지금은 pads.json에 둔다.
 
         public Prefs(string path)
@@ -31,13 +32,14 @@ namespace Keypad.App
             if (v.TryGetValue("scale", out x) && x >= 50 && x <= 300) Scale = (int)x;
             if (v.TryGetValue("opacity", out x) && x >= 20 && x <= 100) Opacity = Math.Max(30, (int)x);
             if (v.TryGetValue("mode", out x) && x >= 0 && x <= 2) Mode = (int)x;
+            if (v.TryGetValue("keys", out x)) ShowKeys = x != 0;
             if (v.TryGetValue("x", out x)) X = x;
             if (v.TryGetValue("y", out x)) Y = x;
         }
 
         public void Save()
         {
-            try { Files.Write(path, $"scale={Scale}\nopacity={Opacity}\nmode={Mode}\n"); }
+            try { Files.Write(path, $"scale={Scale}\nopacity={Opacity}\nmode={Mode}\nkeys={(ShowKeys ? 1 : 0)}\n"); }
             catch (IOException) { } // 모양을 기억하지 못해도 앱은 계속 쓸 수 있다.
             catch (UnauthorizedAccessException) { }
         }

@@ -48,6 +48,7 @@ final class App: NSObject, NSApplicationDelegate {
   var editingPad: PadWindow? { pads.first { $0.pad.editing } }
   var scale: Int { ud.object(forKey: "scale") as? Int ?? 100 }
   var opacity: Int { ud.object(forKey: "opacity") as? Int ?? 100 }
+  var showKeys: Bool { ud.object(forKey: "showKeys") as? Bool ?? true }
   func applicationDidFinishLaunching(_ n: Notification) {
     let saved = ud.data(forKey: "pads").flatMap { try? JSONDecoder().decode([PadInfo].self, from: $0) } ?? []
     infos = saved.isEmpty ? [PadInfo(file: configURL.lastPathComponent, origin: ud.string(forKey: "origin"))] : saved
@@ -91,10 +92,11 @@ final class App: NSObject, NSApplicationDelegate {
     default: return .normal
     }
   }
-  // 크기, 불투명도, 창 위치 방식은 모든 창에 함께 적용한다.
+  // 크기, 불투명도, 단축키 표시, 창 위치 방식은 모든 창에 함께 적용한다.
   func setMode(_ v: Int) { ud.set(v, forKey: "mode"); for p in pads { p.win.level = p.pad.editing ? max(level, .floating) : level; p.win.orderFrontRegardless() } }
   func setScale(_ v: Int) { ud.set(v, forKey: "scale"); pads.forEach { $0.fit() } }
   func setOpacity(_ v: Int) { ud.set(v, forKey: "opacity"); pads.forEach { $0.pad.backAlpha = CGFloat(v) / 100; $0.win.invalidateShadow() } }
+  func setShowKeys(_ v: Bool) { ud.set(v, forKey: "showKeys"); pads.forEach { $0.pad.showKeys = v } }
   lazy var settings = Settings(self)
   @objc func quit() { NSApp.terminate(nil) }
 

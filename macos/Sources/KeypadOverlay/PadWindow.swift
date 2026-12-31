@@ -24,7 +24,7 @@ final class PadWindow: NSObject {
     win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = true
     win.isMovableByWindowBackground = true; win.contentView = pad
-    pad.backAlpha = CGFloat(app.opacity) / 100
+    pad.backAlpha = CGFloat(app.opacity) / 100; pad.showKeys = app.showKeys
     if let s = info.origin {
       let r = NSRect(origin: NSPointFromString(s), size: sz)
       // 새 버전에서 창이 커졌거나 화면이 바뀌었어도 화면 안에 다 보이게 한다.

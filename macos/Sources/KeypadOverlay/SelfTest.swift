@@ -187,6 +187,11 @@ func startSelfTest(_ d: App) {
       let s = v.compactMap { $0 as? NSSegmentedControl }.first!; s.selectedSegment = 2; s.sendAction(s.action, to: s.target); check("크기 바꾸기", d.scale == 140 && fits()); s.selectedSegment = 1; s.sendAction(s.action, to: s.target)
       let o = v.compactMap { $0 as? NSSlider }.first!; o.integerValue = 72; o.sendAction(o.action, to: o.target); check("불투명도는 5% 단위로 바로 적용", d.opacity == 70 && abs(p0.pad.backAlpha - 0.7) < 0.001 && settingsText().contains("70%")); d.setOpacity(100)
       let m = v.compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains("항상 위") }!; m.selectItem(withTitle: "항상 위"); m.sendAction(m.action, to: m.target); check("창 위치 바꾸기", d.mode == 2 && p0.win.level == .floating)
+      let k = v.compactMap { $0 as? NSButton }.first { $0.title == "키에 단축키 표시" }!, size = p0.win.frame.size, key = Cell("⌃C", "복사"), bare = Cell("⌃C", "")
+      check("단축키 표시가 기본", k.state == .on && d.showKeys && p0.pad.subtitle(key) == "⌃C"); k.performClick(nil)
+      check("단축키 숨기기", !d.showKeys && ud.object(forKey: "showKeys") as? Bool == false && p0.pad.subtitle(key).isEmpty && p0.pad.subtitle(bare).isEmpty && p0.win.frame.size == size); snap(p0.pad, "nokeys")
+      p0.setEditing(true); check("편집하는 동안에는 단축키가 보임", p0.pad.subtitle(key) == "⌃C"); p0.setEditing(false); check("편집이 끝나면 다시 숨김", p0.pad.subtitle(key).isEmpty)
+      k.performClick(nil); check("단축키 다시 표시", d.showKeys && p0.pad.subtitle(key) == "⌃C")
       later { settingsPress("바꾸기…") } },
     { check("설정에서 배열 바꾸기", text().contains("키패드 배열")); press("취소") },
     { p0.setEditing(true); d.settings.window.makeKey(); post(3, .command, d.settings.window) },

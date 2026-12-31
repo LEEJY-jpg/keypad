@@ -16,6 +16,7 @@ namespace Keypad.App
         static readonly int[] scales = { 80, 100, 140 }, modes = { 2, 1, 0 };
         public readonly ComboBox Scale = Combo("작게", "보통", "크게"), Mode = Combo("항상 위", "일반 창처럼 (다른 창에 가려짐)", "바탕화면에 붙이기 (맨 아래)"), Which = Combo(), Knob = Combo();
         public readonly Slider Alpha = new Slider { Minimum = 30, Maximum = 100, TickFrequency = 5, SmallChange = 5, LargeChange = 10, IsSnapToTickEnabled = true, Width = 180, VerticalAlignment = VerticalAlignment.Center };
+        public readonly CheckBox ShowKeys = new CheckBox { Content = "키에 단축키 표시" };
         readonly CheckBox autoStart = new CheckBox { Content = "로그인할 때 자동 실행" };
         readonly TextBlock percent = Text(), name = Text(), shape = Text(), usb = Text();
         readonly Button port, remove;
@@ -45,6 +46,7 @@ namespace Keypad.App
             row("크기", new UIElement[] { Scale });
             row("불투명도", new UIElement[] { Alpha, percent });
             row("창 위치", new UIElement[] { Mode });
+            row("", new UIElement[] { ShowKeys });
             row("", new UIElement[] { autoStart });
             root.Children.Add(new Separator { Margin = new Thickness(0, 4, 0, 14) });
             head("키패드");
@@ -61,6 +63,7 @@ namespace Keypad.App
             Scale.SelectionChanged += (s, e) => { if (!filling && Scale.SelectedIndex >= 0) app.SetScale(scales[Scale.SelectedIndex]); };
             Alpha.ValueChanged += (s, e) => { if (filling) return; int v = (int)Math.Round(Alpha.Value / 5) * 5; app.SetOpacity(v); percent.Text = v + "%"; };
             Mode.SelectionChanged += (s, e) => { if (!filling && Mode.SelectedIndex >= 0) app.SetMode(modes[Mode.SelectedIndex]); };
+            ShowKeys.Click += (s, e) => app.SetShowKeys(ShowKeys.IsChecked == true);
             autoStart.Click += (s, e) => Controller.AutoStart = autoStart.IsChecked == true;
             Which.SelectionChanged += (s, e) => { if (!filling && Which.SelectedIndex >= 0) { current = app.Pads[Which.SelectedIndex]; Controller.Later(Refresh); } };
             Knob.SelectionChanged += (s, e) => { int k = Knob.SelectedIndex - 1; if (!filling && k >= 0) Controller.Later(() => Do(() => Pad.RestoreKnob(k))); };
@@ -80,7 +83,7 @@ namespace Keypad.App
             var p = Pad; bool many = app.Pads.Count > 1; var g = p.View.Pad.Grid;
             filling = true;
             Scale.SelectedIndex = Array.IndexOf(scales, app.Prefs.Scale); Mode.SelectedIndex = Array.IndexOf(modes, app.Prefs.Mode);
-            Alpha.Value = app.Prefs.Opacity; percent.Text = app.Prefs.Opacity + "%"; autoStart.IsChecked = Controller.AutoStart;
+            Alpha.Value = app.Prefs.Opacity; percent.Text = app.Prefs.Opacity + "%"; autoStart.IsChecked = Controller.AutoStart; ShowKeys.IsChecked = app.Prefs.ShowKeys;
             Which.Items.Clear(); foreach (var i in app.Pads) Which.Items.Add(i.Info.Name);
             Which.SelectedIndex = app.Pads.IndexOf(p);
             name.Text = p.Info.Name;

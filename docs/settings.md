@@ -2,6 +2,8 @@
 
 예시는 [keys.example.json](../shared/keys.example.json)입니다. macOS에서는 `~/Library/Application Support/KeypadOverlay/keys.json`, Windows에서는 `%APPDATA%\KeypadOverlay\keys.json`에 저장됩니다.
 
+macOS에서 키패드 창을 추가하면 같은 폴더에 `keys-2.json`, `keys-3.json`처럼 창마다 파일이 생깁니다. 창 이름, USB 포트, 창 위치는 이 PC에서만 뜻이 있어 파일이 아니라 앱 환경설정에 저장합니다.
+
 - `version`: 현재 3
 - `layout`: 키패드 배열
   - `columns`, `rows`: 키의 가로·세로 칸 수. 각각 1~6이고, 곱해서 12까지

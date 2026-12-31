@@ -104,4 +104,25 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(l.visible.count, 9)
     for i in l.visible { XCTAssertNotNil(packets(id: l.deviceID(i), shortcut: l[i][0]), l[i][0]) }
   }
+
+  // 여러 키패드 중 어디에 저장할지. 확실하지 않으면 nil이어야 한다.
+  func testPorts() {
+    let a = USBPad(entry: 1, port: 10), b = USBPad(entry: 2, port: 20)
+    var one = [PadInfo(file: "keys.json")]
+    XCTAssertEqual(one.knownPort(0, connected: [a]), 10)
+    XCTAssertNil(one.knownPort(0, connected: [a, b]))
+    XCTAssertNil(one.knownPort(0, connected: []))
+    one.assign(20, to: 0)
+    XCTAssertEqual(one.knownPort(0, connected: [a, b]), 20)
+    XCTAssertNil(one.knownPort(0, connected: [a]))
+
+    var two = [PadInfo(file: "keys.json", name: "키패드 1", port: 10), PadInfo(file: "keys-2.json")]
+    XCTAssertNil(two.knownPort(1, connected: [b]))
+    two.assign(10, to: 1)
+    XCTAssertEqual(two.map(\.port), [nil, 10])
+    XCTAssertEqual(two.freeName(), "키패드 2")
+
+    XCTAssertEqual([a, USBPad(entry: 3, port: 20)].added(since: [a, b]).map(\.port), [20])
+    XCTAssertTrue([a].added(since: [a, b]).isEmpty)
+  }
 }

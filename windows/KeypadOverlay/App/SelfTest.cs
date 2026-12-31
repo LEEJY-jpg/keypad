@@ -6,6 +6,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Keypad.Core;
 
@@ -285,7 +286,10 @@ namespace Keypad.App
                 () => { snap(p0().View, "white-3x2"); c.SetOpacity(30); snap(p0().View, "white-3x2-30"); c.SetOpacity(100); p0().SetEditing(true); c.Infos[0].Sent.Remove(3); p0().Changed(); p0().View.Selected = 1; },
                 () => { check("흰 키캡에서도 점 표시", dots(new[] { 2 })); snap((FrameworkElement)p0().Content, "white-3x2-edit"); p0().View.Selected = -1; p0().SetEditing(false);
                     c.Infos[0].Sent = p0().View.Pad.AsSent; p0().Changed(); p0().SetWhite(false); check("다시 검정으로", !p0().View.White && c.Infos[0].Cap == null); },
-                () => { snap(p0().View, "black-3x2"); p0().EditLayout(); },
+                () => { snap(p0().View, "black-3x2"); c.SetOpacity(30); snap(p0().View, "black-3x2-30"); p0().SetEditing(true); },
+                () => { snap((FrameworkElement)p0().Content, "all-sent-30"); c.SetOpacity(100); snap((FrameworkElement)p0().Content, "all-sent");
+                    check("다 보냈으면 버튼 대신 상태 표시", (string)p0().SendButton.Content == "✓ 모두 보냄" && p0().SendButton.Background == Brushes.Transparent && !p0().SendButton.IsEnabled); p0().SetEditing(false); },
+                () => p0().EditLayout(),
                 () => { grid().Preset.SelectedIndex = 3; snapTop("layout-4x3"); press("저장"); },
                 () => { check("4×3에 노브 2개", p0().View.Pad.Grid.Same(new PadGrid(4, 3, KnobSide.Right, KnobSide.Right)) && fits() && p0().View.Geo.Panels.All(x => PadGeometry.Style(x) == PanelStyle.Dial)); sample(p0().View.Pad.Grid); },
                 () => { snap(p0().View, "black-4x3"); p0().SetWhite(true); snap(p0().View, "white-4x3"); p0().SetWhite(false); p0().SetEditing(true); c.Infos[0].Sent.Remove(6); p0().Changed(); },

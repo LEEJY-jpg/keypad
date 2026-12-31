@@ -262,11 +262,14 @@ namespace Keypad.App
         void UpdateButtons()
         {
             int n = View.Editing ? Unsent.Count : 0; bool narrow = View.Stacked;
-            SendButton.Content = Filling ? (narrow ? "채우는 중" : "키를 눌러 채우는 중") : n == 0 ? "모두 보냄" : narrow ? $"보내기 {n}" : $"키패드에 보내기 ({n})";
+            SendButton.Content = Filling ? (narrow ? "채우는 중" : "키를 눌러 채우는 중") : n == 0 ? "✓ 모두 보냄" : narrow ? $"보내기 {n}" : $"키패드에 보내기 ({n})";
             EndButton.Content = narrow ? "끝내기" : "편집 끝내기";
             SendButton.IsEnabled = n > 0; EndButton.IsEnabled = !Filling;
-            SendButton.Background = n > 0 ? Ui.Rgb(PadLook.Send) : Ui.Gray(0.36);
-            SendButton.Opacity = n > 0 ? 1 : 0.6; EndButton.Opacity = Filling ? 0.6 : 1;
+            // 보낼 것이 없으면 꺼진 버튼이 아니라 상태 글자로 보이게 한다.
+            bool allSent = n == 0 && !Filling;
+            SendButton.Background = n > 0 ? Ui.Rgb(PadLook.Send) : allSent ? Brushes.Transparent : Ui.Gray(0.36);
+            SendButton.Foreground = allSent ? Ui.Rgb(PadLook.OnPlate) : Brushes.White;
+            SendButton.Opacity = Filling ? 0.6 : 1; EndButton.Opacity = Filling ? 0.6 : 1;
             SendButton.Visibility = EndButton.Visibility = View.Editing ? Visibility.Visible : Visibility.Collapsed;
             PlaceButtons();
         }

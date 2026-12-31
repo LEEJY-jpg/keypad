@@ -36,8 +36,8 @@ namespace Keypad.App
         bool white;
         public bool White { get { return white; } set { white = value; InvalidateVisual(); } } // 키캡 색
         PadLook Look { get { return white ? PadLook.White : PadLook.Black; } }
-        // 흰 키캡이 비치면 짙은 글자가 뒤 화면에 묻히므로 덜 투명하게 한다.
-        double CapAlpha { get { return white ? 0.7 + 0.3 * backAlpha : backAlpha; } }
+        // 키캡이 많이 비치면 글자가 뒤 화면에 묻히므로 판보다 덜 투명하게 한다.
+        double CapAlpha { get { return 0.7 + 0.3 * backAlpha; } }
         bool showKeys = true;
         public bool ShowKeys { get { return showKeys; } set { showKeys = value; InvalidateVisual(); } }
         // 비어 있지 않으면 위에 이름 줄을 둔다.
@@ -112,6 +112,13 @@ namespace Keypad.App
         }
 
         // ---- 그리기
+        // 판 위에 바로 쓰는 흰 글자의 바탕. 판과 겹친 진하기가 키캡과 비슷해지게 하고, 불투명도 100%에서는 아무것도 그리지 않는다.
+        void DrawBacking(DrawingContext c, Rect r)
+        {
+            double plate = 0.94 * backAlpha, want = 0.94 * CapAlpha;
+            c.DrawRoundedRectangle(Ui.Rgb(Look.Plate, 1 - (1 - want) / (1 - plate)), null, r, 8, 8);
+        }
+
         protected override void OnRender(DrawingContext c)
         {
             if (ActualWidth <= 0) return;
@@ -119,6 +126,7 @@ namespace Keypad.App
             c.PushTransform(new ScaleTransform(Factor, Factor));
             c.DrawRoundedRectangle(Ui.Rgb(Look.Plate, 0.94 * backAlpha), null, new Rect(size), 14, 14);
             c.DrawRoundedRectangle(null, new Pen(Ui.Rgb(Look.Edge, backAlpha), 1), new Rect(0.5, 0.5, size.Width - 1, size.Height - 1), 13.5, 13.5);
+            if (Header > 0) DrawBacking(c, new Rect(8, 4, size.Width - 16, Header));
             if (Header > 0) Text(c, title, new Rect(10, 4, size.Width - 20, Header), 10.5, 9, FontWeights.Medium, Ui.Gray(0.85));
             c.PushTransform(new TranslateTransform(0, Header));
 
@@ -126,6 +134,7 @@ namespace Keypad.App
             for (int i = 0; i < Geo.Keys.Length; i++) DrawKey(c, ToRect(Geo.Keys[i]), layout.Cells[i], colors[i]);
             for (int n = 0; n < Geo.Panels.Length; n++) DrawKnob(c, n);
 
+            if (editing) DrawBacking(c, new Rect(4, Geo.Height - 5, size.Width - 8, size.Height - Geo.Height - Header));
             foreach (int i in Unsent())
             {
                 var r = Area(i);
@@ -212,6 +221,7 @@ namespace Keypad.App
             var names = cells.Select(x => x.Label.Length == 0 ? Shortcut.Show(x.Shortcut) : x.Label.TrimStart('↺', '●', '↻', ' ')).ToArray();
             var at = Geo.Actions[n].Select(ToRect).ToArray();
             var soft = Ui.Rgb(PadLook.OnPlate);
+            DrawBacking(c, ToRect(Geo.Panels[n]));
             if (PadGeometry.Style(Geo.Panels[n]) == PanelStyle.Rows)
             {
                 c.DrawRoundedRectangle(Ui.Gray(1, 0.06 * backAlpha), null, ToRect(Geo.Panels[n]), 8, 8);

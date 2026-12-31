@@ -12,8 +12,14 @@ final class Pad: NSView {
   var backAlpha: CGFloat = 1 { didSet { needsDisplay = true } }
   var white = false { didSet { needsDisplay = true } }  // 키캡 색
   private var look: PadLook { white ? .white : .black }
-  // 흰 키캡이 비치면 짙은 글자가 뒤 화면에 묻히므로 덜 투명하게 한다.
-  private var capAlpha: CGFloat { white ? 0.7 + 0.3 * backAlpha : backAlpha }
+  // 키캡이 많이 비치면 글자가 뒤 화면에 묻히므로 판보다 덜 투명하게 한다.
+  private var capAlpha: CGFloat { 0.7 + 0.3 * backAlpha }
+  // 판 위에 바로 쓰는 흰 글자의 바탕. 판과 겹친 진하기가 키캡과 비슷해지게 하고, 불투명도 100%에서는 아무것도 그리지 않는다.
+  private func drawBacking(_ r: NSRect) {
+    let plate = 0.94 * backAlpha, want = 0.94 * capAlpha
+    look.plate.withAlphaComponent(1 - (1 - want) / (1 - plate)).setFill(); NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
+  }
+  private var allSent: Bool { editing && !preview && owner.map { !$0.filling && $0.unsent.isEmpty } ?? false }
   var showKeys = true { didSet { needsDisplay = true } }
   var title = "" { didSet { needsDisplay = true } }  // 비어 있지 않으면 위에 이름 줄을 둔다.
   private var header: CGFloat { title.isEmpty ? 0 : 15 }
@@ -77,10 +83,10 @@ final class Pad: NSView {
     }
     let n = editing ? owner!.unsent.count : 0
     let fill = owner!.filling
-    sendButton.title = fill ? (stacked ? "채우는 중" : "키를 눌러 채우는 중") : n == 0 ? "모두 보냄" : stacked ? "보내기 \(n)" : "키패드에 보내기 (\(n))"; sendButton.isEnabled = n > 0
+    sendButton.title = fill ? (stacked ? "채우는 중" : "키를 눌러 채우는 중") : stacked ? "보내기 \(n)" : "키패드에 보내기 (\(n))"; sendButton.isEnabled = n > 0
     sendButton.bezelColor = n > 0 ? PadLook.send : nil
     endButton.isEnabled = !fill; endButton.title = stacked ? "끝내기" : "편집 끝내기"
-    sendButton.isHidden = !editing; endButton.isHidden = !editing; needsLayout = true
+    sendButton.isHidden = !editing || allSent; endButton.isHidden = !editing; needsLayout = true
   }
   override func layout() {
     super.layout()
@@ -106,12 +112,19 @@ final class Pad: NSView {
     look.edge.withAlphaComponent(backAlpha).setStroke()
     let edge = NSBezierPath(roundedRect: NSRect(origin: .zero, size: base).insetBy(dx: 0.5, dy: 0.5), xRadius: 13.5, yRadius: 13.5); edge.lineWidth = 1; edge.stroke()
     if header > 0 {
+      drawBacking(NSRect(x: 8, y: 4, width: base.width - 16, height: header))
       drawText(title, NSRect(x: 10, y: 4, width: base.width - 20, height: header), 10.5, .medium, NSColor(white: 0.85, alpha: 1), min: 9)
       let down = NSAffineTransform(); down.translateX(by: 0, yBy: header); down.concat()
     }
     let colors = layout_.keyColors
     for ((r, c), color) in zip(zip(g.keys, layout_.keys), colors) { drawKey(r, c, color) }
     for (n, p) in g.panels.enumerated() { drawKnob(p, g.actions[n], layout_.knobs[n]) }
+    if editing { drawBacking(NSRect(x: 4, y: g.size.height - 5, width: base.width - 8, height: footer)) }
+    // 보낼 것이 없으면 누를 수 없는 버튼 대신 상태를 적는다.
+    if allSent {
+      let f = base.width / bounds.width, b = sendButton.frame
+      drawText("✓ 모두 보냄", NSRect(x: b.minX * f, y: b.minY * f - header, width: b.width * f, height: b.height * f), 11 * f, .medium, PadLook.onPlate, min: 8)
+    }
     // 키패드에 아직 보내지 않은 칸
     for i in owner?.unsent ?? [] {
       let r = cellRect(i), dot = NSRect(x: r.maxX - 15, y: r.minY + 6, width: 7, height: 7)
@@ -173,6 +186,7 @@ final class Pad: NSView {
   private func drawKnob(_ p: NSRect, _ at: [NSRect], _ cells: [Cell]) {
     // 예전 설정의 "↺ 확대"에서 앞의 기호는 그림과 겹치므로 뺀다.
     let names = cells.map { c in c.label.isEmpty ? c.shortcut : String(c.label.drop { "↺●↻ ".contains($0) }) }
+    drawBacking(p)
     let turn = ["arrow.counterclockwise", "circle.fill", "arrow.clockwise"], soft = PadLook.onPlate
     if Geometry.style(p) == .rows {
       NSColor(white: 1, alpha: 0.06 * backAlpha).setFill(); NSBezierPath(roundedRect: p, xRadius: 8, yRadius: 8).fill()

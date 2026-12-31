@@ -24,7 +24,7 @@ final class Settings: NSObject, NSWindowDelegate {
     func head(_ t: String) -> NSTextField { let l = label(t); l.font = .boldSystemFont(ofSize: 13); return l }
     size.target = self; size.action = #selector(pickSize); opacity.target = self; opacity.action = #selector(slide)
     opacity.widthAnchor.constraint(equalToConstant: 200).isActive = true
-    keys.target = self; keys.action = #selector(toggleKeys)
+    keys.toolTip = "키마다 다르게 하려면 그 키를 고칠 때 정합니다."; keys.target = self; keys.action = #selector(toggleKeys)
     percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
     for (v, t) in Self.modes { mode.addItem(withTitle: t); mode.lastItem!.tag = v }
     mode.target = self; mode.action = #selector(pickMode); which.target = self; which.action = #selector(pickPad)

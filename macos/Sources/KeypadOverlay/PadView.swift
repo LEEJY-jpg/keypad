@@ -139,7 +139,9 @@ final class Pad: NSView {
 
   // 아이콘, 설명, 단축키를 있는 것만 가운데에 쌓는다.
   // 설명 아래에 적을 단축키. 설명이 없으면 이름 자리에 단축키가 나오고, 숨겼어도 편집하는 동안에는 보인다.
-  func subtitle(_ c: Cell) -> String { c.label.isEmpty || !(showKeys || editing) ? "" : c.shortcut }
+  // 키마다 정한 것이 있으면 설정보다 먼저 따른다.
+  func shows(_ c: Cell) -> Bool { c.shows ?? showKeys }
+  func subtitle(_ c: Cell) -> String { c.label.isEmpty || !(shows(c) || editing) ? "" : c.shortcut }
   private func drawKey(_ r: NSRect, _ c: Cell, _ color: CellColor?) {
     (color?.color ?? NSColor(white: 0.23, alpha: 1)).withAlphaComponent(backAlpha).setFill()
     NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
@@ -155,7 +157,8 @@ final class Pad: NSView {
     let line = { (h: CGFloat) -> NSRect in defer { y += h }; return NSRect(x: r.minX + 3, y: y, width: r.width - 6, height: h) }
     icon?.draw(in: line(iconH).insetBy(dx: 0, dy: 1), 15 * big, .white)
     drawText(name, line(nameH), (icon == nil ? 14 : 12) * big, .semibold, .white, min: 8.5)
-    drawText(combo, line(comboH), 10, .regular, sub, min: 8)
+    // 편집하는 동안에만 보이는 단축키는 흐리게
+    drawText(combo, line(comboH), 10, .regular, shows(c) ? sub : sub.withAlphaComponent(0.4), min: 8)
   }
 
   private func drawKnob(_ p: NSRect, _ at: [NSRect], _ cells: [Cell]) {

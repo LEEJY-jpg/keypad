@@ -5,7 +5,8 @@ public struct Cell: Equatable, ExpressibleByArrayLiteral {
   public var shortcut: String, label: String
   public var icon: String   // 비어 있으면 자동, "none"이면 없음, "text:PR"이면 글자, 나머지는 iconTable의 이름
   public var color: String  // 비어 있으면 자동, "none"이면 없음, 나머지는 CellColor의 이름
-  public init(_ shortcut: String = "", _ label: String = "", icon: String = "", color: String = "") { self.shortcut = shortcut; self.label = label; self.icon = icon; self.color = color }
+  public var shows: Bool?   // 이 키에 단축키를 적을지. nil이면 설정을 따름
+  public init(_ shortcut: String = "", _ label: String = "", icon: String = "", color: String = "", shows: Bool? = nil) { self.shortcut = shortcut; self.label = label; self.icon = icon; self.color = color; self.shows = shows }
   public init(arrayLiteral e: String...) { self.init(e.first ?? "", e.count > 1 ? e[1] : "") }
 }
 

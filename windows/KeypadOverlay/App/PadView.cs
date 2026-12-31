@@ -159,7 +159,9 @@ namespace Keypad.App
 
         // 아이콘, 설명, 단축키를 있는 것만 가운데에 쌓는다.
         // 설명 아래에 적을 단축키. 설명이 없으면 이름 자리에 단축키가 나오고, 숨겼어도 편집하는 동안에는 보인다.
-        public string Subtitle(Cell cell) { return cell.Label.Length == 0 || !(showKeys || editing) ? "" : Shortcut.Show(cell.Shortcut); }
+        // 키마다 정한 것이 있으면 설정보다 먼저 따른다.
+        public bool Shows(Cell cell) { return cell.Shows ?? showKeys; }
+        public string Subtitle(Cell cell) { return cell.Label.Length == 0 || !(Shows(cell) || editing) ? "" : Shortcut.Show(cell.Shortcut); }
 
         void DrawKey(DrawingContext c, Rect r, Cell cell, CellColor color)
         {
@@ -177,7 +179,8 @@ namespace Keypad.App
             double x = r.X + 3, w = r.Width - 6, y = r.Y + (r.Height - iconH - nameH - comboH) / 2;
             if (icon != null) Ui.Icon(c, Dpi, icon, new Rect(x, y + 1, w, iconH - 2), 15 * big, Brushes.White);
             Text(c, name, new Rect(x, y + iconH, w, nameH), (icon == null ? 14 : 12) * big, 8.5, FontWeights.SemiBold, Brushes.White);
-            if (comboH > 0) Text(c, combo, new Rect(x, y + iconH + nameH, w, comboH), 10, 7.5, FontWeights.Normal, sub);
+            // 편집하는 동안에만 보이는 단축키는 흐리게
+            if (comboH > 0) Text(c, combo, new Rect(x, y + iconH + nameH, w, comboH), 10, 7.5, FontWeights.Normal, Shows(cell) ? sub : Ui.Gray(0.8, 0.4));
         }
 
         void DrawKnob(DrawingContext c, int n)

@@ -64,6 +64,13 @@ final class CoreTests: XCTestCase {
     for m in mediaTable { XCTAssertEqual(Shortcut(display: m.symbol)?.neutral, m.name); XCTAssertEqual(Shortcut(neutral: m.name)?.display, m.symbol) }
   }
 
+  func testShows() throws {
+    var l = Layout(keys: [Cell("⌃C", "복사", shows: false), Cell("⌃V", "붙여넣기", shows: true), Cell("⌃X", "오려두기")], knobs: [])
+    let s = String(decoding: try JSONEncoder().encode(l), as: UTF8.self)
+    XCTAssertEqual(s.components(separatedBy: "showShortcut").count, 3)
+    XCTAssertEqual(try JSONDecoder().decode(Layout.self, from: Data(s.utf8)), l)
+    l.swap(0, 1); XCTAssertEqual([l[0].shows, l[1].shows], [true, false])
+  }
   func testSequences() {
     let show = { (s: String) in Shortcut(neutral: s)?.display }
     for (n, d) in ["1 2 3 4 5": "12345", "a": "A", "f 1": "F 1", "shift+a b": "⇧A B", "num_1 num_2": "Num1 Num2", "1 1": "11"] {

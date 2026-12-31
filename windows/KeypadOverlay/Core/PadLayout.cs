@@ -11,8 +11,9 @@ namespace Keypad.Core
         public readonly string Shortcut, Label; // Shortcut은 "ctrl+alt+s" 같은 공통 표기
         public readonly string Icon;  // 비어 있으면 자동, "none"이면 없음, "text:PR"이면 글자, 나머지는 IconTable의 이름
         public readonly string Color; // 비어 있으면 자동, "none"이면 없음, 나머지는 CellColor의 이름
-        public Cell(string shortcut, string label, string icon = "", string color = "") { Shortcut = shortcut ?? ""; Label = label ?? ""; Icon = icon ?? ""; Color = color ?? ""; }
-        public bool IsBlank { get { return Shortcut.Length + Label.Length + Icon.Length + Color.Length == 0; } }
+        public readonly bool? Shows; // 이 키에 단축키를 적을지. null이면 설정을 따름
+        public Cell(string shortcut, string label, string icon = "", string color = "", bool? shows = null) { Shows = shows; Shortcut = shortcut ?? ""; Label = label ?? ""; Icon = icon ?? ""; Color = color ?? ""; }
+        public bool IsBlank { get { return Shortcut.Length + Label.Length + Icon.Length + Color.Length == 0 && Shows == null; } }
     }
 
     // 배열을 줄여도 숨은 칸의 내용은 남겨 둔다. 파일 형식은 docs/settings.md 참고.
@@ -85,7 +86,8 @@ namespace Keypad.Core
             int version = o.ContainsKey("version") ? (int)o["version"] : 1;
             var l = new PadLayout();
             Func<Dictionary<string, object>, string, string> text = (d, k) => { object v; return d.TryGetValue(k, out v) ? (string)v : ""; };
-            Func<object, Cell> entry = v => { var d = (Dictionary<string, object>)v; return new Cell((string)d["shortcut"], (string)d["label"], text(d, "icon"), text(d, "color")); };
+            Func<Dictionary<string, object>, string, bool?> flag = (d, k) => { object v; return d.TryGetValue(k, out v) && v != null ? (bool?)(bool)v : null; };
+            Func<object, Cell> entry = v => { var d = (Dictionary<string, object>)v; return new Cell((string)d["shortcut"], (string)d["label"], text(d, "icon"), text(d, "color"), flag(d, "showShortcut")); };
             Action<int, int, IEnumerable<Cell>> put = (at, max, cells) => { foreach (var c in cells.Take(max)) l.Cells[at++] = c; };
             if (version == 3)
             {
@@ -136,7 +138,8 @@ namespace Keypad.Core
         public string ToJson()
         {
             Func<Cell, string> entry = c => "{ \"shortcut\": " + Quote(c.Shortcut) + ", \"label\": " + Quote(c.Label)
-                + (c.Icon.Length > 0 ? ", \"icon\": " + Quote(c.Icon) : "") + (c.Color.Length > 0 ? ", \"color\": " + Quote(c.Color) : "") + " }";
+                + (c.Icon.Length > 0 ? ", \"icon\": " + Quote(c.Icon) : "") + (c.Color.Length > 0 ? ", \"color\": " + Quote(c.Color) : "")
+                + (c.Shows == null ? "" : ", \"showShortcut\": " + (c.Shows.Value ? "true" : "false")) + " }";
             // 보이는 칸은 모두, 숨은 칸은 내용이 있는 곳까지 저장
             int keys = Grid.KeyCount, knobs = Grid.Knobs.Length;
             for (int i = 0; i < Count; i++)

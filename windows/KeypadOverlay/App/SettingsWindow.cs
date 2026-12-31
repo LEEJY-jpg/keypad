@@ -16,7 +16,7 @@ namespace Keypad.App
         static readonly int[] scales = { 80, 100, 140 }, modes = { 2, 1, 0 };
         public readonly ComboBox Scale = Combo("작게", "보통", "크게"), Mode = Combo("항상 위", "일반 창처럼 (다른 창에 가려짐)", "바탕화면에 붙이기 (맨 아래)"), Which = Combo(), Knob = Combo();
         public readonly Slider Alpha = new Slider { Minimum = 30, Maximum = 100, TickFrequency = 5, SmallChange = 5, LargeChange = 10, IsSnapToTickEnabled = true, Width = 180, VerticalAlignment = VerticalAlignment.Center };
-        public readonly CheckBox ShowKeys = new CheckBox { Content = "키에 단축키 표시" };
+        public readonly CheckBox ShowKeys = new CheckBox { Content = "키에 단축키 표시", ToolTip = "키마다 다르게 하려면 그 키를 고칠 때 정합니다." };
         readonly CheckBox autoStart = new CheckBox { Content = "로그인할 때 자동 실행" };
         readonly TextBlock percent = Text(), name = Text(), shape = Text(), usb = Text();
         readonly Button port, remove;

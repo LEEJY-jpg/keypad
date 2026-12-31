@@ -21,7 +21,7 @@ static class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         for (var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); d != null && shared == null; d = d.Parent)
             if (File.Exists(Path.Combine(d.FullName, "shared", "test-vectors.json"))) shared = Path.Combine(d.FullName, "shared");
-        foreach (var t in new Action[] { Table, Vectors, RoundTrip, Sequences, OldSettings, BadSettings, Hidden, DeviceIds, Geometry, Examples, IconList, IconSuggestion, KeyColors, UnsentKeys, Ports, Filling })
+        foreach (var t in new Action[] { Table, Vectors, RoundTrip, Sequences, Shows, OldSettings, BadSettings, Hidden, DeviceIds, Geometry, Examples, IconList, IconSuggestion, KeyColors, UnsentKeys, Ports, Filling })
         {
             int before = failures;
             try { t(); } catch (Exception e) { failures++; Console.WriteLine(e); }
@@ -71,6 +71,15 @@ static class Program
             }
         foreach (var m in KeyTable.Media) Check(m.Name, Shortcut.Parse(m.Name)?.Name == m.Name && Shortcut.ParseMac(m.MacSymbol)?.Name == m.Name);
         Check("display", Shortcut.Show("ctrl+alt+s") == "Ctrl+Alt+S" && Shortcut.Show("cmd+slash") == "Win+/" && Shortcut.Show("메모") == "메모");
+    }
+
+    static void Shows()
+    {
+        var l = new PadLayout();
+        l.Cells[0] = new Cell("ctrl+c", "복사", shows: false); l.Cells[1] = new Cell("ctrl+v", "붙여넣기", shows: true); l.Cells[2] = new Cell("ctrl+x", "오려두기");
+        string s = l.ToJson();
+        Check("written", s.Contains("\"showShortcut\": false") && s.Contains("\"showShortcut\": true") && s.Split(new[] { "showShortcut" }, StringSplitOptions.None).Length == 3);
+        Check("read", Same(PadLayout.Parse(s), l) && !l.Cells[0].Equals(new Cell("ctrl+c", "복사")));
     }
 
     static void Sequences()

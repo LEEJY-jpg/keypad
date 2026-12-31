@@ -17,6 +17,7 @@ namespace Keypad.App
         public readonly TextBox Note = new TextBox { Width = 210, Padding = new Thickness(3) };
         public readonly Recorder Recorder = new Recorder { Width = 210, Padding = new Thickness(3) };
         public readonly CheckBox Chain = new CheckBox { Content = $"여러 키 이어서 입력 ({Shortcut.MaxStrokes}개까지)", ToolTip = "숫자나 글자를 차례로 누르면 뒤에 붙습니다. 지우기 키는 마지막 하나를 지웁니다." };
+        public readonly CheckBox ShowBox = new CheckBox { Content = "이 키에 단축키 표시", ToolTip = "이 키에만 적용합니다. 설명이 없는 키에는 단축키가 계속 보입니다." };
         public readonly ComboBox Picker = new ComboBox { Width = 210 };
         public readonly TextBlock IconText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         public readonly Button IconButton;
@@ -28,11 +29,12 @@ namespace Keypad.App
         readonly int index;
         readonly Cell old;
         string untouched, icon, color;
+        bool? shows;
 
         public EditorWindow(Controller c, PadWindow w, int i, string place) : base(w, 280, i)
         {
             app = c; owner = w; index = i; old = w.View.Pad.Cells[i];
-            untouched = old.Label; icon = old.Icon; color = old.Color;
+            untouched = old.Label; icon = old.Icon; color = old.Color; shows = old.Shows;
             Note.Text = old.Label; Recorder.Shortcut = old.Shortcut;
             var before = Shortcut.Parse(old.Shortcut);
             Chain.IsChecked = Recorder.Chain = before != null && before.Strokes.Length > 1;
@@ -65,6 +67,13 @@ namespace Keypad.App
             }
             Body.Children.Add(Ui.Row("단축키", Recorder));
             Body.Children.Add(Ui.Row("", Chain));
+            if (i < PadGrid.MaxKeys)
+            {
+                ShowBox.IsChecked = w.View.Shows(old);
+                // 설정과 같게 고르면 따로 정하지 않은 것으로 둔다.
+                ShowBox.Click += (s, e) => { bool on = ShowBox.IsChecked == true; shows = on == owner.View.ShowKeys ? (bool?)null : on; Update(); };
+                Body.Children.Add(Ui.Row("", ShowBox));
+            }
             Body.Children.Add(Ui.Row("", Picker));
             Recorder.ToolTip = "이 칸을 선택하고 단축키를 누르세요";
             Body.Children.Add(status);
@@ -87,7 +96,7 @@ namespace Keypad.App
             };
         }
 
-        Cell Now { get { return new Cell(Recorder.Shortcut, Note.Text, icon, color); } }
+        Cell Now { get { return new Cell(Recorder.Shortcut, Note.Text, icon, color, shows); } }
 
         public void Open()
         {
@@ -118,7 +127,7 @@ namespace Keypad.App
             foreach (var b in Swatches)
             {
                 var l = owner.View.Pad.Clone(); string name = (string)b.Tag;
-                l.Cells[index] = new Cell(c.Shortcut, c.Label, c.Icon, name);
+                l.Cells[index] = new Cell(c.Shortcut, c.Label, c.Icon, name, c.Shows);
                 ((Swatch)b.Content).Set(name, CellColor.ForKeys(l)[index], name == color);
             }
             bool warn;

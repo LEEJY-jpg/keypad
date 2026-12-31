@@ -173,6 +173,20 @@ func startSelfTest(_ d: App) {
     { press("자동으로") },
     { check("자동으로 되돌리기", iconButton()?.title == "자동: 커밋"); press("취소") },
     { check("취소하면 그대로", p0.pad.layout_[3].icon == "copy") },
+    // 키마다 단축키 표시
+    { p0.setEditing(false); keep = p0.pad.layout_; later { p0.prompt(3) } },
+    { let b = views().compactMap { $0 as? NSButton }.first { $0.title == "이 키에 단축키 표시" }!, l = { p0.pad.layout_ }
+      check("키별 표시는 설정을 따라 시작", b.state == .on && l()[3].shows == nil); b.performClick(nil)
+      check("이 키만 숨김으로 바뀜", !p0.pad.shows(l()[3]) && p0.pad.shows(l()[4])); snap(top()?.contentView, "showbox")
+      b.performClick(nil); check("다시 켜면 설정을 따름", l()[3].shows == nil); b.performClick(nil); press("완료") },
+    { check("키별 숨김 저장", p0.pad.layout_[3].shows == false && file().contains("showShortcut") && p0.unsent.isEmpty); snap(p0.pad, "hide-one-edit"); check("편집하는 동안에는 숨긴 키도 보임", p0.pad.editing && !p0.pad.subtitle(p0.pad.layout_[3]).isEmpty)
+      p0.setEditing(false); check("편집이 끝나면 그 키만 숨김", p0.pad.subtitle(p0.pad.layout_[3]).isEmpty && !p0.pad.subtitle(p0.pad.layout_[4]).isEmpty); snap(p0.pad, "hide-one")
+      d.setShowKeys(false); later { p0.prompt(4) } },
+    { let b = views().compactMap { $0 as? NSButton }.first { $0.title == "이 키에 단축키 표시" }!; check("설정에서 끄면 꺼진 채로 시작", b.state == .off); b.performClick(nil); press("완료") },
+    { p0.setEditing(false); let l = p0.pad.layout_; check("이 키만 표시", l[4].shows == true && !p0.pad.subtitle(l[4]).isEmpty && p0.pad.subtitle(l[3]).isEmpty && p0.pad.subtitle(l[0]).isEmpty); snap(p0.pad, "show-one")
+      d.setShowKeys(true); p0.pad.layout_ = keep; try? p0.save(); p0.changed(); check("표시 시험 전으로 되돌림", !file().contains("showShortcut")) },
+    { later { p0.prompt(Layout.knobIndex(0, 1)) } },
+    { check("노브에는 키별 표시가 없음", !views().contains { ($0 as? NSButton)?.title == "이 키에 단축키 표시" }); press("취소") },
     // 여러 키 이어서 입력
     { p0.setEditing(true); keep = p0.pad.layout_; later { p0.prompt(4) } },
     { let b = views().compactMap { $0 as? NSButton }.first { $0.title.hasPrefix("여러 키 이어서") }!; check("이어서 입력은 꺼진 채로 시작", b.state == .off)

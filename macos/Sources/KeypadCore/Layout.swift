@@ -43,13 +43,13 @@ public struct Layout: Codable, Equatable {
 
   private enum CodingKeys: String, CodingKey { case version, layout, keys, knob, knobs }
   private struct Entry: Codable {
-    var shortcut: String, label: String, icon: String?, color: String?
+    var shortcut: String, label: String, icon: String?, color: String?, showShortcut: Bool?
     init(_ v: Cell) {
       shortcut = Shortcut(display: v.shortcut)?.neutral ?? v.shortcut; label = v.label
-      icon = v.icon.isEmpty ? nil : v.icon; color = v.color.isEmpty ? nil : v.color
+      icon = v.icon.isEmpty ? nil : v.icon; color = v.color.isEmpty ? nil : v.color; showShortcut = v.shows
     }
     // 모르는 단축키 글자는 그대로 보여 준다.
-    var cell: Cell { Cell(Shortcut(neutral: shortcut)?.display ?? shortcut, label, icon: icon ?? "", color: color ?? "") }
+    var cell: Cell { Cell(Shortcut(neutral: shortcut)?.display ?? shortcut, label, icon: icon ?? "", color: color ?? "", shows: showShortcut) }
   }
 
   public init(from d: Decoder) throws {

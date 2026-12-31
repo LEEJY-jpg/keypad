@@ -75,6 +75,7 @@ namespace Keypad.App
             string saved = ""; PadLayout keep = null;
             Action wait = () => { }; // 이어서 들어온 같은 입력을 무시하는 0.5초가 지나게 한다.
             Action<bool> chain = on => { c.Editor.Chain.IsChecked = on; c.Editor.Chain.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
+            Action<bool> showKey = on => { c.Editor.ShowBox.IsChecked = on; c.Editor.ShowBox.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
             Action<int> digits = n => { for (int i = 0; i < n; i++) key(i % 10 == 9 ? 0x30 : 0x31 + i % 10, 0x02 + i % 10, none); };
             int zoomIn = PadLayout.KnobIndex(0, 0);
 
@@ -145,8 +146,21 @@ namespace Keypad.App
                 () => { check("글자 아이콘은 3자까지", c.Editor.IconText.Text == "글자: ABC"); hit(c.Editor.IconButton); },
                 () => press("자동으로"),
                 () => { check("자동으로 되돌리기", c.Editor.IconText.Text == "자동: 커밋"); press("취소"); },
+                // ---- 키마다 단축키 표시
+                () => { check("취소하면 그대로", cell(3).Icon == "copy"); p0().SetEditing(false); p0().Prompt(3); },
+                () => { check("키별 표시는 설정을 따라 시작", c.Editor.ShowBox.IsChecked == true && cell(3).Shows == null); showKey(false);
+                    check("이 키만 숨김으로 바뀜", !p0().View.Shows(cell(3)) && p0().View.Shows(cell(4))); snapTop("showbox");
+                    showKey(true); check("다시 켜면 설정을 따름", cell(3).Shows == null); showKey(false); press("완료"); },
+                () => { check("키별 숨김 저장", cell(3).Shows == false && file().Contains("\"showShortcut\": false") && p0().Unsent.Count == 0); check("편집하는 동안에는 숨긴 키도 보임", p0().View.Editing && p0().View.Subtitle(cell(3)) != ""); snap(p0().View, "hide-one-edit");
+                    p0().SetEditing(false); check("편집이 끝나면 그 키만 숨김", p0().View.Subtitle(cell(3)) == "" && p0().View.Subtitle(cell(4)) != ""); snap(p0().View, "hide-one"); c.SetShowKeys(false); p0().Prompt(4); },
+                () => { check("설정에서 끄면 꺼진 채로 시작", c.Editor.ShowBox.IsChecked == false); showKey(true); press("완료"); },
+                () => { p0().SetEditing(false); check("이 키만 표시", cell(4).Shows == true && p0().View.Subtitle(cell(4)) != "" && p0().View.Subtitle(cell(3)) == "" && p0().View.Subtitle(cell(0)) == ""); snap(p0().View, "show-one"); p0().Prompt(4); },
+                () => { showKey(false); press("완료"); c.SetShowKeys(true); p0().Prompt(3); },
+                () => { showKey(true); press("완료"); check("표시 시험 전으로 되돌림", !file().Contains("showShortcut")); p0().Prompt(PadLayout.KnobIndex(0, 1)); },
+                () => { check("노브에는 키별 표시가 없음", !c.Editor.ShowBox.IsLoaded); press("취소"); },
+
                 // ---- 여러 키 이어서 입력
-                () => { check("취소하면 그대로", cell(3).Icon == "copy"); p0().SetEditing(true); p0().Prompt(4); },
+                () => { p0().SetEditing(true); p0().Prompt(4); },
                 () => { check("이어서 입력은 꺼진 채로 시작", c.Editor.Chain.IsChecked == false); chain(true); },
                 () => { digits(11); check("숫자 10개까지 이어서 기록", c.Editor.Recorder.Text == "1234567890" && cell(4).Shortcut == "1 2 3 4 5 6 7 8 9 0"); check("6개부터 안내", text().Contains("이어서 5개까지만 나오는 키패드도 있습니다")); snapTop("chain");
                     key(0x08, 0x0E, none); key(0x43, 0x2E, ctrl); check("지우기는 마지막 하나만", c.Editor.Recorder.Text == "123456789"); key(0x30, 0x0B, none); press("완료"); sent.Clear(); p0().SendAll(); },

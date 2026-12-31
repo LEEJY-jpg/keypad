@@ -68,7 +68,8 @@ final class App: NSObject, NSApplicationDelegate {
         if e.keyCode == 53, !checks.contains(where: { $0.shortcut == c }) { NSApp.stopModal(withCode: .cancel) } else { saw(c) }
         return nil
       }
-      if let d = editor { return d.handle(e) ? nil : e }
+      if let d = editor, e.window !== settings.window { return d.handle(e) ? nil : e }
+      if e.window === settings.window { return settings.handle(e) ? nil : e }
       guard let p = editingPad else { return e }
       if e.isARepeat { return nil }
       if e.keyCode == 53 { p.setEditing(false) } else if let i = p.pad.index(for: e) { quiet(combo(e)); DispatchQueue.main.async { p.prompt(i) } } else { NSSound.beep() }
@@ -87,15 +88,16 @@ final class App: NSObject, NSApplicationDelegate {
     }
   }
   // 크기, 불투명도, 창 위치 방식은 모든 창에 함께 적용한다.
-  @objc func level(_ i: NSMenuItem) { ud.set(i.tag, forKey: "mode"); for p in pads { p.win.level = p.pad.editing ? max(level, .floating) : level; p.win.orderFrontRegardless() } }
-  @objc func size(_ i: NSMenuItem) { ud.set(i.tag, forKey: "scale"); pads.forEach { $0.fit() } }
-  @objc func alpha(_ i: NSMenuItem) { ud.set(i.tag, forKey: "opacity"); pads.forEach { $0.pad.backAlpha = CGFloat(i.tag) / 100; $0.win.invalidateShadow() } }
+  func setMode(_ v: Int) { ud.set(v, forKey: "mode"); for p in pads { p.win.level = p.pad.editing ? max(level, .floating) : level; p.win.orderFrontRegardless() } }
+  func setScale(_ v: Int) { ud.set(v, forKey: "scale"); pads.forEach { $0.fit() } }
+  func setOpacity(_ v: Int) { ud.set(v, forKey: "opacity"); pads.forEach { $0.pad.backAlpha = CGFloat(v) / 100; $0.win.invalidateShadow() } }
+  lazy var settings = Settings(self)
   @objc func quit() { NSApp.terminate(nil) }
 
   // ---- 창 추가와 제거
   private func open(_ i: PadInfo) { let w = PadWindow(self, i, above: pads.last); pads.append(w); w.rememberFirst(); w.win.orderFrontRegardless() }
   // 이름은 창이 둘 이상일 때만 보여 준다.
-  func refreshTitles() { for (p, i) in zip(pads, infos) { p.pad.title = infos.count > 1 ? i.name : ""; p.fit() } }
+  func refreshTitles() { for (p, i) in zip(pads, infos) { p.pad.title = infos.count > 1 ? i.name : ""; p.fit() }; settings.refresh() }
 
   func askName(_ title: String, _ info: String, _ old: String, _ button: String, except: Int? = nil) -> String? {
     let a = NSAlert(); a.messageText = title; a.informativeText = info

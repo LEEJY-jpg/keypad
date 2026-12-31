@@ -106,6 +106,7 @@ final class PadWindow: NSObject {
     guard NSApp.modalWindow == nil, choosePort() != nil else { return }
     let a = NSAlert(); a.messageText = "이 창의 키패드를 지정했습니다"; a.informativeText = "앞으로 이 USB 포트에 꽂힌 키패드에 저장합니다. 다른 포트로 옮기면 저장할 때 다시 묻습니다."; a.addButton(withTitle: "확인"); a.runModal()
   }
+  @objc func openSettings() { app.editor?.finish(save: true); app.settings.show(self) }
   @objc func removeSelf() { app.remove(self) }
   @objc func edit() { NSWorkspace.shared.open([file], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration()) }
   @objc func reload() { app.editor?.finish(save: true); pad.load(file); fit(); rememberFirst() }
@@ -152,8 +153,7 @@ final class PadWindow: NSObject {
     }
     if pad.editing { win.makeKeyAndOrderFront(nil) }
   }
-  @objc func restoreKnob(_ item: NSMenuItem) {
-    let n = item.tag
+  func restoreKnob(_ n: Int) {
     guard NSApp.modalWindow == nil else { return }
     reload(); guard pad.valid, pad.layout_.grid.knobs.indices.contains(n) else { NSSound.beep(); return }
     let name = prefix + (pad.layout_.grid.knobs.count > 1 ? "노브 \(n + 1)" : "노브")

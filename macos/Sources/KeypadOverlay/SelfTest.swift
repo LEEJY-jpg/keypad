@@ -52,7 +52,7 @@ func startSelfTest(_ d: App) {
   func mediaKey(_ k: Int) {
     NSApp.postEvent(NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: (k << 16) | 0xA00, data2: -1)!, atStart: false)
   }
-  func restore(_ n: Int = 0) { DispatchQueue.main.async { let i = NSMenuItem(); i.tag = n; p0.restoreKnob(i) } }
+  func restore(_ n: Int = 0) { DispatchQueue.main.async { p0.restoreKnob(n) } }
   func openLayout() { DispatchQueue.main.async { p0.editLayout() } }
   func choose(_ t: String) {  // 해당 항목이 있는 첫 메뉴에서 고른다
     guard let p = views().compactMap({ $0 as? NSPopUpButton }).first(where: { $0.itemTitles.contains(t) }) else { check("메뉴 있음: \(t)", false); return }
@@ -72,6 +72,14 @@ func startSelfTest(_ d: App) {
     for (t, p) in [(NSEvent.EventType.leftMouseDown, at(a)), (.leftMouseDragged, at(b))] + (drop ? [(.leftMouseUp, at(b))] : []) {
       NSApp.postEvent(NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: 0, windowNumber: p0.win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
     }
+  }
+  func settingsText() -> String { subs(d.settings.window.contentView!).filter { !$0.isHiddenOrHasHiddenAncestor }.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n") }
+  func settingsPress(_ t: String) {
+    guard let b = subs(d.settings.window.contentView!).compactMap({ $0 as? NSButton }).first(where: { $0.title == t && !$0.isHiddenOrHasHiddenAncestor }) else { check("설정에 버튼 있음: \(t)", false); return }
+    b.performClick(nil)
+  }
+  func post(_ c: UInt16, _ f: NSEvent.ModifierFlags, _ w: NSWindow) {
+    NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: f, timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: c)!, atStart: false)
   }
   func footerButton() -> NSButton? { subs(p0.pad).compactMap { $0 as? NSButton }.first { $0.title.contains("보내") || $0.title.contains("보냄") } }
   func swatch(_ t: String) { views().compactMap { $0 as? NSButton }.first { $0.toolTip == t }?.performClick(nil) }
@@ -165,7 +173,23 @@ func startSelfTest(_ d: App) {
   // ---- 키패드 여러 개
   steps += [
     { p0.setEditing(false); check("한 개일 때는 포트를 묻지 않음", Set(ports) == [A] && d.infos[0].port == nil && p0.pad.title.isEmpty); later { d.addPad() } },
+    { press("취소") },
+    // 설정 창
+    { let e = NSEvent.mouseEvent(with: .rightMouseDown, location: p0.pad.convert(NSPoint(x: 30, y: 30), to: nil), modifierFlags: [], timestamp: 0, windowNumber: p0.win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+      let t = p0.pad.menu(for: e)!.items.map(\.title).filter { !$0.isEmpty }; check("짧은 우클릭 메뉴", t == ["윗줄 왼쪽 키 고치기…", "편집 모드", "설정…", "종료"]); print("     ", t)
+      p0.openSettings() },
+    { let v = subs(d.settings.window.contentView!); snap(d.settings.window.contentView, "settings1")
+      check("설정 창이 열림", d.settings.window.isVisible && settingsText().contains("키 3×2, 노브 1개") && settingsText().contains("연결됨"))
+      let s = v.compactMap { $0 as? NSSegmentedControl }.first!; s.selectedSegment = 2; s.sendAction(s.action, to: s.target); check("크기 바꾸기", d.scale == 140 && fits()); s.selectedSegment = 1; s.sendAction(s.action, to: s.target)
+      let o = v.compactMap { $0 as? NSSlider }.first!; o.integerValue = 72; o.sendAction(o.action, to: o.target); check("불투명도는 5% 단위로 바로 적용", d.opacity == 70 && abs(p0.pad.backAlpha - 0.7) < 0.001 && settingsText().contains("70%")); d.setOpacity(100)
+      let m = v.compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains("항상 위") }!; m.selectItem(withTitle: "항상 위"); m.sendAction(m.action, to: m.target); check("창 위치 바꾸기", d.mode == 2 && p0.win.level == .floating)
+      later { settingsPress("바꾸기…") } },
+    { check("설정에서 배열 바꾸기", text().contains("키패드 배열")); press("취소") },
+    { p0.setEditing(true); d.settings.window.makeKey(); post(3, .command, d.settings.window) },
+    { check("설정 창의 키는 편집에 쓰지 않음", d.editor == nil && p0.pad.editing); post(53, [], d.settings.window) },
+    { check("Esc로 설정 창 닫기", !d.settings.window.isVisible && p0.pad.editing); p0.setEditing(false); p0.openSettings(); later { settingsPress("키패드 창 추가…") } },
     { check("추가 창", text().contains("키패드 창 추가") && text().contains("키패드 2")); press("추가") },
+    { check("추가한 키패드가 설정에 나옴", settingsText().contains("키패드 2") && settingsText().contains("아직 지정하지 않음")); snap(d.settings.window.contentView, "settings2"); d.settings.window.close() },
     { check("창 두 개와 이름", d.pads.count == 2 && p0.pad.title == "키패드 1" && p1.pad.title == "키패드 2" && fits())
       check("창이 겹치지 않음", !p0.win.frame.intersects(p1.win.frame)); check("설정 파일도 따로", FileManager.default.fileExists(atPath: folder.appendingPathComponent("keys-2.json").path))
       snap(p0.pad, "pad1"); ports = []; plugged = [USBPad(entry: 1, port: A), USBPad(entry: 2, port: B)]; edit0(p1) },

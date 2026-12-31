@@ -178,20 +178,7 @@ final class Pad: NSView {
     if let i = at { add("\(layout_.place(i)) 고치기…", #selector(PadWindow.promptItem(_:)), i) }
     add("편집 모드", #selector(PadWindow.toggleEdit), 0, editing)
     if unsent > 0 { add("키패드에 보내기 (\(unsent))", #selector(PadWindow.sendAll)); add("키패드와 이미 같음…", #selector(PadWindow.markSame)) }
-    m.addItem(.separator())
-    for (t, v) in [("작게", 80), ("보통", 100), ("크게", 140)] { add(t, #selector(App.size(_:)), v, d.scale == v) }
-    m.addItem(.separator())
-    for v in [100, 80, 60] { add("불투명도 \(v)%", #selector(App.alpha(_:)), v, d.opacity == v) }
-    m.addItem(.separator())
-    for (t, v) in [("항상 위", 2), ("일반 창처럼 (가려짐)", 1), ("바탕화면에 붙이기 (맨 아래)", 0)] { add(t, #selector(App.level(_:)), v, d.mode == v) }
-    m.addItem(.separator())
-    add("키패드 배열…", #selector(PadWindow.editLayout))
-    let n = layout_.grid.knobs.count
-    for k in 0..<n { add(n == 1 ? "노브를 확대/축소로 되돌리기…" : "노브 \(k + 1)을 확대/축소로 되돌리기…", #selector(PadWindow.restoreKnob(_:)), k) }
-    add("파일로 편집", #selector(PadWindow.edit)); add("다시 불러오기", #selector(PadWindow.reload))
-    m.addItem(.separator()); add("키패드 창 추가…", #selector(App.addPad))
-    if d.pads.count > 1 { add("이름 바꾸기…", #selector(PadWindow.rename)); add("이 창 없애기…", #selector(PadWindow.removeSelf)) }
-    if d.pads.count > 1 || w.info.port != nil { add("USB 포트 다시 지정…", #selector(PadWindow.resetPort)) }
+    m.addItem(.separator()); add("설정…", #selector(PadWindow.openSettings))
     m.addItem(.separator()); add("종료", #selector(App.quit))
     return m
   }

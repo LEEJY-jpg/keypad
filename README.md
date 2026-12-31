@@ -14,13 +14,38 @@
 
 ## macOS
 
+### 새 맥에 설치하기
+
 macOS 13 이상과 Xcode가 필요합니다.
 
+1. App Store에서 Xcode를 설치하고, 한 번 실행해 사용 조건에 동의합니다.
+2. 터미널에서 소스를 받습니다.
+
+   ```bash
+   git clone https://github.com/LEEJY-jpg/keypad.git
+   cd keypad
+   ```
+
+3. 쓰던 배열을 옮기려면 앱을 처음 실행하기 전에, 예전 맥의 `~/Library/Application Support/KeypadOverlay/keys.json`을 새 맥의 같은 위치에 복사합니다. 폴더가 없으면 만듭니다. 처음 쓰는 것이면 건너뜁니다.
+4. 앱을 만들어 설치하고 실행합니다. `--autostart`를 붙이면 로그인할 때 자동으로 실행됩니다.
+
+   ```bash
+   macos/scripts/install.sh --autostart
+   ```
+
+- 앱은 `~/Applications/KeypadOverlay.app`에 설치됩니다. 새 버전으로 바꿀 때는 `git pull`을 한 뒤 4번을 다시 실행합니다. 배열과 설정은 그대로 남습니다.
+- 단축키는 키패드에 저장되므로, 키패드만 옮겨 꽂아도 그대로 나옵니다. `keys.json`은 배열 창에 보이는 내용입니다.
+- 앱을 실행한 뒤에 `keys.json`을 복사했다면 앱을 껐다 켭니다. 주황색 점이 생기면 우클릭 메뉴의 **키패드와 이미 같음…** 으로 지웁니다.
+- 창을 여러 개 쓰고 있었다면 첫 번째 창만 이렇게 옮길 수 있습니다. 나머지는 설정에서 창을 다시 추가합니다.
+
+설치하지 않고 앱 파일만 만들거나 테스트할 수도 있습니다.
+
 ```bash
-macos/scripts/test.sh                  # 테스트
-macos/scripts/build.sh                 # macos/build/KeypadOverlay.app 만들기
-macos/scripts/install.sh --autostart   # 설치, 실행, 로그인 때 자동 실행
+macos/scripts/build.sh   # macos/build/KeypadOverlay.app 만들기
+macos/scripts/test.sh    # 테스트
 ```
+
+### 쓰는 방법
 
 창을 우클릭하면 키 고치기, 편집 모드, 키패드에 보내기, 설정을 고를 수 있습니다. 크기, 불투명도, 단축키 표시, 창 위치, 배열, 키패드 창은 모두 **설정…** 에서 바꾸고, 바꾸면 바로 적용됩니다.
 

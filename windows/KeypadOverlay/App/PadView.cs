@@ -236,7 +236,8 @@ namespace Keypad.App
                     Ui.Shape(c, turn[i], new Rect(mid - 17, pic.Y, 14, 17), 10, soft);
                     Ui.Icon(c, Dpi, icon, new Rect(mid, pic.Y, 18, 17), 12, Brushes.White);
                 }
-                Text(c, names[i], new Rect(r.X + 1, r.Bottom - 14, r.Width - 2, 13), 10.5, 7.5, FontWeights.Medium, Brushes.White);
+                // Windows 글꼴은 조금 넓어 "볼륨 내리기"가 잘리지 않게 macOS보다 작게까지 줄인다.
+                Text(c, names[i], new Rect(r.X + 1, r.Bottom - 14, r.Width - 2, 13), 10.5, 6.5, FontWeights.Medium, Brushes.White);
             }
         }
 

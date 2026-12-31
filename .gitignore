@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+xcuserdata/
+/assets/KeypadOverlay.iconset/
+/assets/preview.png
+/assets/make-icon
+# 개인 설정
+keys.json
+# Windows 빌드 결과물
+bin/
+obj/
+.vs/

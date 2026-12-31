@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "keys": [
+    {
+      "shortcut": "cmd+z",
+      "label": "실행 취소"
+    },
+    {
+      "shortcut": "cmd+c",
+      "label": "복사"
+    },
+    {
+      "shortcut": "cmd+v",
+      "label": "붙여넣기"
+    },
+    {
+      "shortcut": "cmd+s",
+      "label": "저장"
+    },
+    {
+      "shortcut": "cmd+f",
+      "label": "찾기"
+    },
+    {
+      "shortcut": "cmd+slash",
+      "label": "주석"
+    }
+  ],
+  "knob": [
+    {
+      "shortcut": "volume_down",
+      "label": "볼륨 내리기"
+    },
+    {
+      "shortcut": "mute",
+      "label": "음소거"
+    },
+    {
+      "shortcut": "volume_up",
+      "label": "볼륨 올리기"
+    }
+  ]
+}

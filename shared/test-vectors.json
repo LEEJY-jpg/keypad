@@ -1,0 +1,206 @@
+{
+  "packetSize": 64,
+  "note": "packets는 16진수. 뒤쪽 0은 생략했으므로 packetSize까지 0으로 채워 비교한다.",
+  "vectors": [
+    {
+      "control": "key1",
+      "shortcut": "ctrl+cmd+p",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03011101",
+        "03011101010913",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key2",
+      "shortcut": "ctrl+cmd+p",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03021101",
+        "03021101010913",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key3",
+      "shortcut": "ctrl+cmd+p",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03031101",
+        "03031101010913",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key4",
+      "shortcut": "ctrl+cmd+p",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03041101",
+        "03041101010913",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key5",
+      "shortcut": "ctrl+cmd+p",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03051101",
+        "03051101010913",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key6",
+      "shortcut": "ctrl+cmd+p",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03061101",
+        "03061101010913",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_left",
+      "shortcut": "cmd+num_plus",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030d1101",
+        "030d1101010857",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_press",
+      "shortcut": "cmd+num_0",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030e1101",
+        "030e1101010862",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_right",
+      "shortcut": "cmd+num_minus",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030f1101",
+        "030f1101010856",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key1",
+      "shortcut": "ctrl+alt+shift+cmd+f13",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03011101",
+        "03011101010f68",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key6",
+      "shortcut": "cmd+slash",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03061101",
+        "03061101010838",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key2",
+      "shortcut": "a",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03021101",
+        "03021101010004",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_left",
+      "shortcut": "volume_up",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030d12e9",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_left",
+      "shortcut": "volume_down",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030d12ea",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_left",
+      "shortcut": "mute",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030d12e2",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_left",
+      "shortcut": "play_pause",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030d12cd",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_left",
+      "shortcut": "next_track",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030d12b5",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob_left",
+      "shortcut": "previous_track",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030d12b6",
+        "03aaaa"
+      ]
+    }
+  ],
+  "invalid": [
+    "",
+    "ctrl",
+    "ctrl+",
+    "nope",
+    "ctrl+volume_up",
+    "ctrl+ctrl+a"
+  ]
+}

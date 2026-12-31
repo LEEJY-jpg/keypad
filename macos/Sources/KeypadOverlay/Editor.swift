@@ -8,6 +8,7 @@ final class Editor: NSObject, NSTextFieldDelegate {
   private let popover = NSPopover(), old: Cell
   private let note: NSTextField, recorder: RecorderField, media = NSPopUpButton(frame: .zero, pullsDown: true)
   private let iconButton = NSButton(title: "", target: nil, action: nil), status = NSTextField(labelWithString: "")
+  private let chain = NSButton(checkboxWithTitle: "여러 키 이어서 입력 (\(Shortcut.maxStrokes)개까지)", target: nil, action: nil)
   private var swatches: [NSButton] = []
   private var untouched: String, icon: String, color: String
   private static let colors = ["", "none"] + CellColor.allCases.map(\.rawValue)
@@ -20,7 +21,7 @@ final class Editor: NSObject, NSTextFieldDelegate {
     owner = w; index = i; old = w.pad.layout_[i]
     note = NSTextField(string: old.label); recorder = RecorderField(string: old.shortcut); untouched = old.label; icon = old.icon; color = old.color
     super.init()
-    let isKey = i < Grid.maxKeys, extra: CGFloat = isKey ? 32 : 0, box = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 214 + extra))
+    let isKey = i < Grid.maxKeys, extra: CGFloat = isKey ? 58 : 26, box = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 214 + extra))
     func put(_ v: NSView, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) { v.frame = NSRect(x: x, y: y, width: w, height: h); box.addSubview(v) }
     func row(_ t: String, _ v: NSView, _ y: CGFloat, button: Bool = false) {
       if !t.isEmpty { put(NSTextField(labelWithString: t), 14, y + 3, 54, 18) }
@@ -28,13 +29,13 @@ final class Editor: NSObject, NSTextFieldDelegate {
     }
     let title = NSTextField(labelWithString: place); title.font = .boldSystemFont(ofSize: 13); put(title, 14, 184 + extra, 264, 18)
     row("설명", note, 152 + extra); row("아이콘", iconButton, 120 + extra, button: true)
-    row("단축키", recorder, 120 - 32); row("", media, 88 - 31, button: true)
+    row("단축키", recorder, 114); put(chain, 70, 89, 210, 20); row("", media, 88 - 31, button: true)
     if isKey {
-      row("묶음 색", NSView(), 120)
+      row("묶음 색", NSView(), 146)
       for (n, c) in Self.colors.enumerated() {
         let b = NSButton(image: NSImage(), target: self, action: #selector(pickColor(_:)))
         b.isBordered = false; b.tag = n; b.toolTip = c.isEmpty ? "자동: 같은 단어로 시작하는 키끼리 같은 색" : CellColor(rawValue: c)?.title ?? "없음"; b.setAccessibilityLabel(b.toolTip)
-        put(b, 68 + CGFloat(n) * 26.5, 119, 26, 26); swatches.append(b)
+        put(b, 68 + CGFloat(n) * 26.5, 145, 26, 26); swatches.append(b)
       }
     }
     status.font = .systemFont(ofSize: 11); status.lineBreakMode = .byTruncatingTail; put(status, 14, 40, 264, 15)
@@ -46,6 +47,8 @@ final class Editor: NSObject, NSTextFieldDelegate {
     media.menu!.addItem(.separator())
     for z in zoomKnob { media.addItem(withTitle: z.label); media.lastItem!.representedObject = z }
     media.target = self; media.action = #selector(pickMedia)
+    recorder.chain = (Shortcut(display: old.shortcut)?.strokes.count ?? 0) > 1; chain.state = recorder.chain ? .on : .off
+    chain.target = self; chain.action = #selector(toggleChain); chain.toolTip = "숫자나 글자를 차례로 누르면 뒤에 붙습니다. 지우기 키는 마지막 하나를 지웁니다."
     recorder.placeholderString = "여기서 단축키를 누르세요"; recorder.changed = { [weak self] in self?.refresh() }; recorder.delegate = self; note.delegate = self
     iconButton.bezelStyle = .rounded; iconButton.imagePosition = .imageLeading; iconButton.imageHugsTitle = true; iconButton.target = self; iconButton.action = #selector(pickIcon)
 
@@ -105,7 +108,8 @@ final class Editor: NSObject, NSTextFieldDelegate {
     case nil: iconButton.title = auto + "없음"
     }
     for b in swatches { b.image = swatch(Self.colors[b.tag]) }
-    let (t, warn) = owner.status(index)
+    var (t, warn) = owner.status(index)
+    if (Shortcut(display: recorder.stringValue)?.strokes.count ?? 0) > Shortcut.sureStrokes { (t, warn) = ("이어서 \(Shortcut.sureStrokes)개까지만 나오는 키패드도 있습니다", true) }
     status.stringValue = t; status.textColor = warn ? .systemOrange : .secondaryLabelColor; status.toolTip = t
   }
 
@@ -122,9 +126,11 @@ final class Editor: NSObject, NSTextFieldDelegate {
   }
 
   @objc private func pickColor(_ b: NSButton) { color = Self.colors[b.tag]; refresh() }
+  private func setChain(_ on: Bool) { recorder.chain = on; chain.state = on ? .on : .off }
+  @objc private func toggleChain() { setChain(chain.state == .on); window?.makeFirstResponder(recorder) }
   @objc private func pickMedia() {
     guard let v = media.selectedItem?.representedObject as? Cell else { return }
-    recorder.abortEditing(); recorder.stringValue = v.shortcut
+    setChain(false); recorder.abortEditing(); recorder.stringValue = v.shortcut
     // 설명을 아직 고치지 않았으면 새 기능 이름으로 채움
     if note.stringValue == untouched { note.abortEditing(); note.stringValue = v.label; untouched = v.label }
     refresh()

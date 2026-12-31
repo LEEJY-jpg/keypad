@@ -22,10 +22,9 @@ final class Pad: NSView {
       (i < Grid.maxKeys ? g.keys[i] : g.actions[(i - Grid.maxKeys) / 3][(i - Grid.maxKeys) % 3]).contains(q)
     }
   }
-  func index(for e: NSEvent) -> Int? { combo(e).flatMap { index(named: $0) } }
   func index(named c: String) -> Int? {
-    let plain = { (s: String) in s.replacingOccurrences(of: " ", with: "") }
-    return layout_.visible.first { plain(layout_[$0].shortcut) == plain(c) }
+    guard let n = Shortcut(display: c)?.neutral else { return nil }
+    return layout_.visible.first { layout_.neutral($0) == n }
   }
   // 배율 1에서의 칸 위치(이름 줄 아래 기준)와 화면에서의 위치
   private func cellRect(_ i: Int) -> NSRect { let g = geo; return i < Grid.maxKeys ? g.keys[i] : g.actions[(i - Grid.maxKeys) / 3][(i - Grid.maxKeys) % 3] }

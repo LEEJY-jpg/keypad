@@ -173,6 +173,20 @@ func startSelfTest(_ d: App) {
     { press("자동으로") },
     { check("자동으로 되돌리기", iconButton()?.title == "자동: 커밋"); press("취소") },
     { check("취소하면 그대로", p0.pad.layout_[3].icon == "copy") },
+    // 여러 키 이어서 입력
+    { p0.setEditing(true); keep = p0.pad.layout_; later { p0.prompt(4) } },
+    { let b = views().compactMap { $0 as? NSButton }.first { $0.title.hasPrefix("여러 키 이어서") }!; check("이어서 입력은 꺼진 채로 시작", b.state == .off)
+      let v = views().filter { $0.superview === top()?.contentView && !$0.isHidden && $0.frame.height > 0 && ($0 is NSControl) }; check("편집창 칸이 겹치지 않음", v.indices.allSatisfy { i in v.indices.allSatisfy { $0 == i || !v[i].alignmentRect(forFrame: v[i].frame).insetBy(dx: 1, dy: 1).intersects(v[$0].alignmentRect(forFrame: v[$0].frame).insetBy(dx: 1, dy: 1)) } })
+      b.performClick(nil); for c: UInt16 in [18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 18] { key(c, []) } },
+    { check("숫자 10개까지 이어서 기록", recorder()?.stringValue == "1234567890" && p0.pad.layout_[4].shortcut == "1234567890"); check("6개부터 안내", text().contains("이어서 5개까지만 나오는 키패드도 있습니다")); snap(top()?.contentView, "chain"); key(51, []); key(8, [.control]) },
+    { check("지우기는 마지막 하나만", recorder()?.stringValue == "123456789"); key(29, []) },
+    { sent = []; send(p0) },
+    { check("이어서 입력을 한 번에 전송", sent == [packets(id: p0.pad.layout_.deviceID(4), shortcut: "1234567890")!] && file().contains("1 2 3 4 5 6 7 8 9 0") && text().contains("○ 아랫줄 가운데 키: 1234567890")); for c: UInt16 in [18, 19, 20, 21, 23] { key(c, []) } },
+    { check("일부만 들어오면 안내", text().contains("12345 입력이 들어왔습니다")); for c: UInt16 in [18, 19, 20, 21, 23, 22, 26, 28, 25, 29] { key(c, []) } },
+    { check("열 개가 다 들어오면 확인", text().contains("키패드에 저장됐습니다")); snap(p0.pad, "chain-pad"); press("확인") },
+    { for c: UInt16 in [18, 19, 20, 21, 23, 22, 26, 28, 25, 29] { key(c, []) } },
+    { check("편집 모드에서 눌러 열기", text().contains("아랫줄 가운데 키") && views().compactMap { $0 as? NSButton }.first { $0.title.hasPrefix("여러 키 이어서") }?.state == .on); press("취소") },
+    { p0.pad.layout_ = keep; try? p0.save(); d.infos[0].sent = keep.asSent; p0.changed(); check("시험 전으로 되돌림", p0.unsent.isEmpty) },
   ]
   // ---- 키패드 여러 개
   steps += [
@@ -256,6 +270,8 @@ func startSelfTest(_ d: App) {
     { check("끝나면 요약", text().contains("6칸을 채웠습니다") && text().contains("건너뛴 3칸")); snap(top()?.contentView, "fill-end"); press("저장") },
     { check("채운 값 저장", d.fill == nil && p0.pad.editing && file().contains("ctrl+alt+s") && file().contains("mute") && p0.pad.layout_[2].shortcut.isEmpty)
       check("점이 없고 키패드에 보내지 않음", p0.unsent.isEmpty && sent.isEmpty && d.infos[0].sent == [1: "cmd+c", 2: "ctrl+alt+s", 6: "mute", 13: "cmd+num_plus", 14: "cmd+num_0", 15: "cmd+num_minus"]); p0.setEditing(false); saved = file(); p0.startFill() },
+    { for c: UInt16 in [18, 19, 20] { key(c, []) } },
+    { check("이어서 들어온 숫자는 한 칸에", p0.pad.layout_[0] == Cell("123") && d.fill?.session.step == 1); press("이전") },
     { key(9, [.command]) },
     { check("다시 채우기 미리보기", p0.pad.layout_[0] == Cell("⌘V", "붙여넣기")); key(53, []) },
     { check("Esc로 취소하면 원래대로", d.fill == nil && !p0.pad.editing && p0.pad.layout_[0] == Cell("⌘C", "복사") && file() == saved && fits()); p0.startFill(); p0.setEditing(false) },

@@ -32,6 +32,27 @@ final class App: NSObject, NSApplicationDelegate {
     let ok = a.runModal() == .OK; verifyAlert = nil; checks = []
     if ok { let b = NSAlert(); b.messageText = "키패드에 저장됐습니다"; b.informativeText = "\(list.count)개 모두 맞는 입력을 확인했습니다."; b.addButton(withTitle: "확인"); b.runModal() }
   }
+  // ---- 키패드에서 들어온 키
+  // 키 하나에서 여러 키가 이어서 나올 수 있어, 이을 수 있는 키는 잠깐 모았다가 한 번에 넘긴다.
+  private var burst: [Shortcut] = [], burstTimer: Timer?
+  private func collect(_ c: String?) {
+    guard let s = c.flatMap({ Shortcut(display: $0) }), s.canChain else { flush(); deliver(c); return }
+    burst.append(s); burstTimer?.invalidate()
+    if burst.count == Shortcut.maxStrokes { flush(); return }
+    let t = Timer(timeInterval: 0.25, repeats: false) { [weak self] _ in self?.flush() }
+    burstTimer = t; RunLoop.main.add(t, forMode: .common)
+  }
+  private func flush() {
+    burstTimer?.invalidate(); burstTimer = nil
+    let l = burst; burst = []
+    if let s = Shortcut(strokes: l) { deliver(s.display) }
+  }
+  private func deliver(_ c: String?) {
+    if NSApp.modalWindow != nil { saw(c); return }
+    if let f = fill { f.got(c); return }
+    guard editor == nil, let p = editingPad else { return }
+    if let c, let i = p.pad.index(named: c) { quiet(c); DispatchQueue.main.async { p.prompt(i) } } else { NSSound.beep() }
+  }
   private func saw(_ c: String?) {
     guard let a = verifyAlert else { return }
     if let i = checks.firstIndex(where: { !$0.ok && $0.shortcut == c }) {
@@ -69,15 +90,15 @@ final class App: NSObject, NSApplicationDelegate {
         guard verifyAlert != nil else { return e }
         if e.isARepeat { return nil }
         let c = combo(e)
-        if e.keyCode == 53, !checks.contains(where: { $0.shortcut == c }) { NSApp.stopModal(withCode: .cancel) } else { saw(c) }
+        if e.keyCode == 53, !checks.contains(where: { $0.shortcut == c }) { NSApp.stopModal(withCode: .cancel) } else { collect(c) }
         return nil
       }
       if let d = editor, e.window !== settings.window { return d.handle(e) ? nil : e }
       if e.window === settings.window { return settings.handle(e) ? nil : e }
-      if let f = fill { f.handle(e); return nil }
+      if let f = fill { if e.keyCode == 53 { f.finish(save: false) } else if !e.isARepeat { collect(combo(e)) }; return nil }
       guard let p = editingPad else { return e }
       if e.isARepeat { return nil }
-      if e.keyCode == 53 { p.setEditing(false) } else if let i = p.pad.index(for: e) { quiet(combo(e)); DispatchQueue.main.async { p.prompt(i) } } else { NSSound.beep() }
+      if e.keyCode == 53 { p.setEditing(false) } else { collect(combo(e)) }
       return nil
     }
     let bar = NSMenu(), item = NSMenuItem(), ed = NSMenu(title: "편집")

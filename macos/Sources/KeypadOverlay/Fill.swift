@@ -47,7 +47,6 @@ final class Fill: NSObject {
     refresh()
   }
   func go(_ i: Int) { session.go(i); clear() }
-  func handle(_ e: NSEvent) { if e.keyCode == 53 { finish(save: false) } else if !e.isARepeat { got(combo(e)) } }
 
   private func clear() { pending = nil; message = ""; refresh() }
   @objc private func goBack() { session.back(); clear() }

@@ -64,6 +64,21 @@ final class CoreTests: XCTestCase {
     for m in mediaTable { XCTAssertEqual(Shortcut(display: m.symbol)?.neutral, m.name); XCTAssertEqual(Shortcut(neutral: m.name)?.display, m.symbol) }
   }
 
+  func testSequences() {
+    let show = { (s: String) in Shortcut(neutral: s)?.display }
+    for (n, d) in ["1 2 3 4 5": "12345", "a": "A", "f 1": "F 1", "shift+a b": "⇧A B", "num_1 num_2": "Num1 Num2", "1 1": "11"] {
+      XCTAssertEqual(show(n), d); XCTAssertEqual(Shortcut(display: d)?.neutral, n, d)
+    }
+    // 이미 쓰던 표시는 그대로 읽는다.
+    XCTAssertEqual(Shortcut(display: "F1")?.neutral, "f1"); XCTAssertEqual(Shortcut(display: "⌃⌥ S")?.neutral, "ctrl+alt+s"); XCTAssertEqual(Shortcut(display: "다음 곡")?.neutral, "next_track")
+    for bad in ["12345678901", "1 ⌃C", "1 음소거", "메모", ""] { XCTAssertNil(Shortcut(display: bad), bad) }
+    XCTAssertEqual(Shortcut(display: "12")?.strokes.map(\.neutral), ["1", "2"]); XCTAssertEqual(Shortcut(display: "⌃C")?.strokes, [])
+    // 두 키를 이은 모든 표시가 다시 읽힌다.
+    for a in keyTable { for b in keyTable { let s = "\(a.name) \(b.name)"; XCTAssertEqual(show(s).flatMap { Shortcut(display: $0) }?.neutral, s) } }
+    var f = FillSession(Layout(keys: [], knobs: []))
+    XCTAssertEqual(f.press("12345"), .filled); XCTAssertEqual(f.layout[0], Cell("12345")); XCTAssertEqual(f.sent, [1: "1 2 3 4 5"])
+  }
+
   private func decode(_ s: String) throws -> Layout { try JSONDecoder().decode(Layout.self, from: Data(s.utf8)) }
 
   func testOldSettingsAreReadAndSavedAsVersion3() throws {

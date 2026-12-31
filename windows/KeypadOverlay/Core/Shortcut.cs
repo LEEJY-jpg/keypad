@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace Keypad.Core
 {
-    // "ctrl+alt+s" 같은 공통 표기를 해석한다. 메모리와 파일 모두 이 표기를 쓰고 화면에서만 바꿔 보여 준다.
+    // "ctrl+alt+s" 같은 공통 표기를 해석한다. 이어서 입력하는 키는 빈칸으로 나눈다("1 2 3"). 메모리와 파일 모두 이 표기를 쓰고 화면에서만 바꿔 보여 준다.
     public sealed class Shortcut
     {
         public sealed class Mod
@@ -24,9 +24,25 @@ namespace Keypad.Core
         public MediaDef Media { get; private set; }
         public int ModBits { get; private set; }
 
+        // 키 하나에 이어서 넣을 수 있는 개수. 키패드에 따라 앞의 SureStrokes개까지만 나온다.
+        public const int MaxStrokes = 10, SureStrokes = 5;
+        Shortcut[] sequence; // 이어서 입력하는 키가 둘 이상일 때만 있다.
+        // 이어서 입력할 수 있는 것은 보조키가 없거나 Shift만 붙은 키다.
+        public bool CanChain { get { return Key != null && (ModBits & ~2) == 0; } }
+        public Shortcut[] Strokes { get { return sequence ?? (CanChain ? new[] { this } : new Shortcut[0]); } }
+
+        // 이어서 입력할 키들. 하나면 그 키 그대로이고, 비었거나 너무 많거나 이을 수 없는 키가 있으면 null
+        public static Shortcut Join(IEnumerable<Shortcut> keys)
+        {
+            var l = keys.ToArray();
+            if (l.Length < 1 || l.Length > MaxStrokes || l.Any(k => k == null || !k.CanChain)) return null;
+            return l.Length == 1 ? l[0] : new Shortcut { sequence = l };
+        }
+
         public static Shortcut Parse(string s)
         {
             if (string.IsNullOrEmpty(s)) return null;
+            if (s.Contains(" ")) return Join(s.Split(' ').Select(Parse));
             var media = KeyTable.Media.FirstOrDefault(m => m.Name == s);
             if (media != null) return new Shortcut { Media = media };
             var parts = s.Split('+');
@@ -63,7 +79,7 @@ namespace Keypad.Core
 
         public string Name
         {
-            get { return Media != null ? Media.Name : string.Join("+", Mods.Where(m => (ModBits & m.Bit) != 0).Select(m => m.Name).Concat(new[] { Key.Name })); }
+            get { return sequence != null ? string.Join(" ", sequence.Select(k => k.Name)) : Media != null ? Media.Name : string.Join("+", Mods.Where(m => (ModBits & m.Bit) != 0).Select(m => m.Name).Concat(new[] { Key.Name })); }
         }
 
         // 화면에 나눠 그릴 수 있게 보조키와 키를 따로 준다.
@@ -74,6 +90,12 @@ namespace Keypad.Core
         public static string Show(string name)
         {
             var s = Parse(name);
+            if (s != null && s.sequence != null)
+            {
+                // 한 글자 키만 있으면 붙인다. F와 1을 붙이면 F1 키와 구분되지 않으므로 그때는 띄운다.
+                var each = s.sequence.Select(k => Show(k.Name)).ToArray(); string tight = string.Concat(each);
+                return each.All(x => x.Length == 1) && KeyTable.Keys.All(k => k.Display != tight) ? tight : string.Join(" ", each);
+            }
             return s == null ? name ?? "" : s.ModText.Length == 0 ? s.KeyText : s.ModText + "+" + s.KeyText;
         }
     }
@@ -93,8 +115,9 @@ namespace Keypad.Core
             if (s.Media != null) list.Add(new byte[] { 3, k, 0x12, s.Media.Usb, 0 });
             else
             {
-                list.Add(new byte[] { 3, k, 0x11, 1, 0, 0, 0 });
-                list.Add(new byte[] { 3, k, 0x11, 1, 1, (byte)s.ModBits, s.Key.Usb });
+                var keys = s.Strokes.Length == 0 ? new[] { s } : s.Strokes; byte n = (byte)keys.Length;
+                list.Add(new byte[] { 3, k, 0x11, n, 0, 0, 0 });
+                for (int i = 0; i < n; i++) list.Add(new byte[] { 3, k, 0x11, n, (byte)(i + 1), (byte)keys[i].ModBits, keys[i].Key.Usb });
             }
             list.Add(new byte[] { 3, 0xAA, 0xAA });
             return list.Select(p => p.Concat(new byte[Size - p.Length]).ToArray()).ToList();

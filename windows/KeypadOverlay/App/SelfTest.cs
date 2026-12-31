@@ -74,6 +74,8 @@ namespace Keypad.App
             Rect small = new Rect(), big = new Rect();
             string saved = ""; PadLayout keep = null;
             Action wait = () => { }; // 이어서 들어온 같은 입력을 무시하는 0.5초가 지나게 한다.
+            Action<bool> chain = on => { c.Editor.Chain.IsChecked = on; c.Editor.Chain.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
+            Action<int> digits = n => { for (int i = 0; i < n; i++) key(i % 10 == 9 ? 0x30 : 0x31 + i % 10, 0x02 + i % 10, none); };
             int zoomIn = PadLayout.KnobIndex(0, 0);
 
             // 안내창을 여는 동작은 그 창이 닫힐 때까지 돌아오지 않으므로 단계의 마지막에 둔다.
@@ -143,7 +145,20 @@ namespace Keypad.App
                 () => { check("글자 아이콘은 3자까지", c.Editor.IconText.Text == "글자: ABC"); hit(c.Editor.IconButton); },
                 () => press("자동으로"),
                 () => { check("자동으로 되돌리기", c.Editor.IconText.Text == "자동: 커밋"); press("취소"); },
-                () => { check("취소하면 그대로", cell(3).Icon == "copy"); p0().SetEditing(false); check("한 개일 때는 포트를 묻지 않음", ports.Distinct().SequenceEqual(new[] { "A" }) && c.Infos[0].Port == null && p0().View.Title.Length == 0);
+                // ---- 여러 키 이어서 입력
+                () => { check("취소하면 그대로", cell(3).Icon == "copy"); p0().SetEditing(true); p0().Prompt(4); },
+                () => { check("이어서 입력은 꺼진 채로 시작", c.Editor.Chain.IsChecked == false); chain(true); },
+                () => { digits(11); check("숫자 10개까지 이어서 기록", c.Editor.Recorder.Text == "1234567890" && cell(4).Shortcut == "1 2 3 4 5 6 7 8 9 0"); check("6개부터 안내", text().Contains("이어서 5개까지만 나오는 키패드도 있습니다")); snapTop("chain");
+                    key(0x08, 0x0E, none); key(0x43, 0x2E, ctrl); check("지우기는 마지막 하나만", c.Editor.Recorder.Text == "123456789"); key(0x30, 0x0B, none); press("완료"); sent.Clear(); p0().SendAll(); },
+                () => { check("이어서 입력을 한 번에 전송", sent.Count == 1 && same(sent[0], Packets.Build(p0().View.Pad.DeviceId(4), "1 2 3 4 5 6 7 8 9 0")) && file().Contains("1 2 3 4 5 6 7 8 9 0") && text().Contains("○ 아랫줄 가운데 키: 1234567890")); digits(5); },
+                wait,
+                () => { check("일부만 들어오면 안내", text().Contains("12345 입력이 들어왔습니다")); digits(10); },
+                () => { check("열 개가 다 들어오면 확인", text().Contains("키패드에 저장됐습니다")); snap(p0().View, "chain-pad"); press("확인"); },
+                () => digits(10),
+                () => { check("편집 모드에서 눌러 열기", c.Editor != null && text().Contains("아랫줄 가운데 키") && c.Editor.Chain.IsChecked == true); chain(false); },
+                () => { key(0x50, 0x19, ctrlWin); press("완료"); p0().SendAll(); },
+                () => press("나중에 확인"),
+                () => { check("시험 전으로 되돌림", dots(new int[0]) && cell(4).Equals(new Cell("ctrl+cmd+p", "E"))); p0().SetEditing(false); check("한 개일 때는 포트를 묻지 않음", ports.Distinct().SequenceEqual(new[] { "A" }) && c.Infos[0].Port == null && p0().View.Title.Length == 0);
                     var m = p0().BuildMenu(0).Items.OfType<MenuItem>().Select(x => (string)x.Header).ToArray(); check("짧은 우클릭 메뉴", m.SequenceEqual(new[] { "윗줄 왼쪽 키 고치기…", "편집 모드", "설정…", "종료" })); c.OpenSettings(p0()); },
 
                 // ---- 설정 창
@@ -214,7 +229,9 @@ namespace Keypad.App
                     check("끝나면 요약", text().Contains("6칸을 채웠습니다") && text().Contains("건너뛴 3칸")); snapTop("fill-end"); press("저장"); },
                 () => { check("채운 값 저장", c.Fill == null && p0().View.Editing && file().Contains("ctrl+alt+s") && file().Contains("mute") && cell(2).Shortcut.Length == 0); check("점이 없고 키패드에 보내지 않음", dots(new int[0]) && sent.Count == 0 && c.Infos[0].Sent.Count == 6 && c.Infos[0].Sent[6] == "mute");
                     p0().SetEditing(false); saved = file(); p0().StartFill(); },
-                () => { key(0x56, 0x2F, ctrl); check("다시 채우기 미리보기", cell(0).Shortcut == "ctrl+v"); key(0x1B, 0x01, none); },
+                () => digits(3),
+                wait,
+                () => { check("이어서 들어온 숫자는 한 칸에", cell(0).Equals(new Cell("1 2 3", "")) && c.Fill.Session.Step == 1); press("이전"); key(0x56, 0x2F, ctrl); check("다시 채우기 미리보기", cell(0).Shortcut == "ctrl+v"); key(0x1B, 0x01, none); },
                 () => { check("Esc로 취소하면 원래대로", c.Fill == null && !p0().View.Editing && cell(0).Shortcut == "ctrl+c" && file() == saved && fits()); p0().StartFill(); p0().SetEditing(false); check("편집을 끝내면 함께 취소", c.Fill == null && !p0().View.Editing && file() == saved);
                     c.StartBlank(c.Infos[0]); c.StartBlank(new PadInfo { File = "keys-9.json" }); check("설정 파일이 없을 때만 빈 배열로 만듦", file() == saved && PadLayout.Parse(File.ReadAllText(Path.Combine(data, "keys-9.json"))).IsBlank);
 

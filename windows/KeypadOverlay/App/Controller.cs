@@ -38,6 +38,7 @@ namespace Keypad.App
             try { Infos = PadInfo.ParseList(File.ReadAllText(InfoFile)); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Infos = new List<PadInfo>(); }
             if (Infos.Count == 0) Infos.Add(new PadInfo { X = Prefs.X, Y = Prefs.Y });
+            burstTimer.Tick += (s, e) => Flush();
             Keys.Capturing = Capturing; Keys.Pressed = OnKey;
             watcher.Tick += (s, e) => Watch();
         }
@@ -84,6 +85,40 @@ namespace Keypad.App
         // 노브를 돌리면 같은 입력이 이어서 들어오므로 잠깐 무시한다.
         public void Quiet(string name) { quietName = name; quietUntil = DateTime.UtcNow.AddSeconds(0.5); }
 
+        // 키 하나에서 여러 키가 이어서 나올 수 있어, 이을 수 있는 키는 잠깐 모았다가 한 번에 넘긴다.
+        readonly List<Shortcut> burst = new List<Shortcut>();
+        readonly DispatcherTimer burstTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        void Collect(string name)
+        {
+            var s = Shortcut.Parse(name);
+            if (s == null || !s.CanChain) { Flush(); Deliver(name); return; }
+            burst.Add(s); burstTimer.Stop();
+            if (burst.Count == Shortcut.MaxStrokes) Flush(); else burstTimer.Start();
+        }
+        void Flush()
+        {
+            burstTimer.Stop();
+            var s = Shortcut.Join(burst); burst.Clear();
+            if (s != null) Deliver(s.Name);
+        }
+        // name이 null이면 표에 없는 키
+        void Deliver(string name)
+        {
+            if (Dialog.Current != null)
+            {
+                var verify = Dialog.Current as VerifyDialog;
+                if (verify != null && verify.Press(name, false)) Quiet(name);
+                return;
+            }
+            if (Editor != null) return;
+            if (Fill != null) { Fill.Got(name); return; }
+            var pad = EditingPad;
+            if (pad == null) return;
+            int i = pad.View.IndexOf(name);
+            if (i >= 0) { Quiet(name); Later(() => pad.Prompt(i)); }
+            else if (KeyTable.Media.All(m => m.Name != name)) System.Media.SystemSounds.Beep.Play();
+        }
+
         // true면 다른 곳에 전달하지 않음. 볼륨 같은 기능은 실제로 실행되게 둔다.
         bool OnKey(KeyPress k)
         {
@@ -92,23 +127,21 @@ namespace Keypad.App
             var verify = Dialog.Current as VerifyDialog;
             if (verify != null)
             {
-                if (!k.IsRepeat && verify.Press(k.Name, escape)) Quiet(k.Name);
+                if (!k.IsRepeat) { if (!escape) Collect(k.Name); else if (verify.Press(k.Name, true)) Quiet(k.Name); }
                 return !k.IsMedia;
             }
             if (Editor != null) return Editor.Recorder.Record(k);
             if (k.IsRepeat) return true;
             if (Fill != null)
             {
-                if (escape) Later(() => { if (Fill != null) Fill.Finish(false); }); else Fill.Got(k.Name);
+                if (escape) Later(() => { if (Fill != null) Fill.Finish(false); }); else Collect(k.Name);
                 return !k.IsMedia;
             }
             var pad = EditingPad;
             if (pad == null) return false;
             if (escape) { Later(() => pad.SetEditing(false)); return true; }
-            int i = pad.View.IndexOf(k.Name);
-            if (i >= 0) { Quiet(k.Name); Later(() => pad.Prompt(i)); }
-            else if (!k.IsMedia) System.Media.SystemSounds.Beep.Play();
-            return i >= 0 || !k.IsMedia;
+            Collect(k.Name);
+            return !k.IsMedia || pad.View.IndexOf(k.Name) >= 0;
         }
 
         // 보낸 뒤 직접 눌러 확인한다.

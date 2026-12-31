@@ -21,7 +21,7 @@ static class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         for (var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); d != null && shared == null; d = d.Parent)
             if (File.Exists(Path.Combine(d.FullName, "shared", "test-vectors.json"))) shared = Path.Combine(d.FullName, "shared");
-        foreach (var t in new Action[] { Table, Vectors, RoundTrip, OldSettings, BadSettings, Hidden, DeviceIds, Geometry, Examples, IconList, IconSuggestion, KeyColors, UnsentKeys, Ports, Filling })
+        foreach (var t in new Action[] { Table, Vectors, RoundTrip, Sequences, OldSettings, BadSettings, Hidden, DeviceIds, Geometry, Examples, IconList, IconSuggestion, KeyColors, UnsentKeys, Ports, Filling })
         {
             int before = failures;
             try { t(); } catch (Exception e) { failures++; Console.WriteLine(e); }
@@ -71,6 +71,19 @@ static class Program
             }
         foreach (var m in KeyTable.Media) Check(m.Name, Shortcut.Parse(m.Name)?.Name == m.Name && Shortcut.ParseMac(m.MacSymbol)?.Name == m.Name);
         Check("display", Shortcut.Show("ctrl+alt+s") == "Ctrl+Alt+S" && Shortcut.Show("cmd+slash") == "Win+/" && Shortcut.Show("메모") == "메모");
+    }
+
+    static void Sequences()
+    {
+        var shown = new Dictionary<string, string> { { "1 2 3 4 5", "12345" }, { "a", "A" }, { "f 1", "F 1" }, { "shift+a b", "Shift+A B" }, { "1 1", "11" } };
+        foreach (var s in shown) Check(s.Key, Shortcut.Parse(s.Key)?.Name == s.Key && Shortcut.Show(s.Key) == s.Value);
+        Check("strokes", Shortcut.Parse("1 2").Strokes.Length == 2 && Shortcut.Parse("1").Strokes.Length == 1 && Shortcut.Parse("ctrl+c").Strokes.Length == 0 && Shortcut.Parse("mute").Strokes.Length == 0);
+        Check("empty", Shortcut.Join(new Shortcut[0]) == null);
+        // 두 키를 이은 표시는 모두 다르다.
+        var all = KeyTable.Keys.SelectMany(a => KeyTable.Keys.Select(b => Shortcut.Show(a.Name + " " + b.Name))).Concat(KeyTable.Keys.Select(k => k.Display)).ToList();
+        Check("distinct", all.Distinct().Count() == all.Count);
+        var l = new PadLayout(); int other; var f = new FillSession(l);
+        Check("fill", f.Press("1 2 3 4 5", out other) == FillResult.Filled && f.Sent[1] == "1 2 3 4 5" && PadLayout.Parse(f.Layout.ToJson()).Cells[0].Equals(new Cell("1 2 3 4 5", "")));
     }
 
     static void OldSettings()

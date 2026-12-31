@@ -16,6 +16,7 @@ namespace Keypad.App
 
         public readonly TextBox Note = new TextBox { Width = 210, Padding = new Thickness(3) };
         public readonly Recorder Recorder = new Recorder { Width = 210, Padding = new Thickness(3) };
+        public readonly CheckBox Chain = new CheckBox { Content = $"여러 키 이어서 입력 ({Shortcut.MaxStrokes}개까지)", ToolTip = "숫자나 글자를 차례로 누르면 뒤에 붙습니다. 지우기 키는 마지막 하나를 지웁니다." };
         public readonly ComboBox Picker = new ComboBox { Width = 210 };
         public readonly TextBlock IconText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         public readonly Button IconButton;
@@ -33,6 +34,9 @@ namespace Keypad.App
             app = c; owner = w; index = i; old = w.View.Pad.Cells[i];
             untouched = old.Label; icon = old.Icon; color = old.Color;
             Note.Text = old.Label; Recorder.Shortcut = old.Shortcut;
+            var before = Shortcut.Parse(old.Shortcut);
+            Chain.IsChecked = Recorder.Chain = before != null && before.Strokes.Length > 1;
+            Chain.Click += (s, e) => { Recorder.Chain = Chain.IsChecked == true; Recorder.Focus(); };
 
             Picker.Items.Add("볼륨·미디어·확대/축소 고르기");
             foreach (var m in KeyTable.Media) Picker.Items.Add(new ComboBoxItem { Content = m.Title, Tag = new Cell(m.Name, m.Title) });
@@ -60,6 +64,7 @@ namespace Keypad.App
                 Body.Children.Add(line);
             }
             Body.Children.Add(Ui.Row("단축키", Recorder));
+            Body.Children.Add(Ui.Row("", Chain));
             Body.Children.Add(Ui.Row("", Picker));
             Recorder.ToolTip = "이 칸을 선택하고 단축키를 누르세요";
             Body.Children.Add(status);
@@ -75,7 +80,7 @@ namespace Keypad.App
             {
                 var item = Picker.SelectedItem as ComboBoxItem; if (item == null) return;
                 var v = (Cell)item.Tag;
-                Recorder.Shortcut = v.Shortcut;
+                Chain.IsChecked = Recorder.Chain = false; Recorder.Shortcut = v.Shortcut;
                 // 설명을 아직 고치지 않았으면 새 기능 이름으로 채운다.
                 if (Note.Text == untouched) { untouched = v.Label; Note.Text = v.Label; }
                 Controller.Later(() => Picker.SelectedIndex = 0); // 같은 것을 다시 고를 수 있게
@@ -117,7 +122,10 @@ namespace Keypad.App
                 ((Swatch)b.Content).Set(name, CellColor.ForKeys(l)[index], name == color);
             }
             bool warn;
-            status.Text = owner.Status(index, out warn); status.ToolTip = status.Text;
+            status.Text = owner.Status(index, out warn);
+            var typed = Shortcut.Parse(Recorder.Shortcut);
+            if (typed != null && typed.Strokes.Length > Shortcut.SureStrokes) { status.Text = $"이어서 {Shortcut.SureStrokes}개까지만 나오는 키패드도 있습니다"; warn = true; }
+            status.ToolTip = status.Text;
             status.Foreground = warn ? Ui.Warn : SystemColors.GrayTextBrush;
         }
 
@@ -151,6 +159,7 @@ namespace Keypad.App
     sealed class Recorder : TextBox
     {
         string shortcut = "";
+        public bool Chain; // 켜면 누른 키를 바꾸지 않고 뒤에 붙인다.
         public Recorder() { IsReadOnly = true; IsReadOnlyCaretVisible = false; Cursor = Cursors.Hand; InputMethod.SetIsInputMethodEnabled(this, false); }
 
         public string Shortcut { get { return shortcut; } set { shortcut = value ?? ""; Text = Core.Shortcut.Show(shortcut); } }
@@ -159,9 +168,17 @@ namespace Keypad.App
         public bool Record(KeyPress k)
         {
             if (k.Mods == 0 && (k.VirtualKey == 0x0D || k.VirtualKey == 0x09 || k.VirtualKey == 0x1B)) return false; // Enter, Tab, Esc는 편집창 조작용
-            if (k.Mods == 0 && k.VirtualKey == 0x08) Shortcut = "";
-            else if (k.Name != null) Shortcut = k.Name;
-            else System.Media.SystemSounds.Beep.Play();
+            var now = Core.Shortcut.Parse(shortcut); var keys = now == null ? new Core.Shortcut[0] : now.Strokes;
+            if (k.Mods == 0 && k.VirtualKey == 0x08)
+            {
+                var left = Chain && keys.Length > 1 ? Core.Shortcut.Join(keys.Take(keys.Length - 1)) : null;
+                Shortcut = left == null ? "" : left.Name;
+                return true;
+            }
+            if (Chain && k.IsRepeat) return true;
+            if (k.Name != null && !Chain) { Shortcut = k.Name; return true; }
+            var all = k.Name == null ? null : Core.Shortcut.Join(keys.Concat(new[] { Core.Shortcut.Parse(k.Name) }));
+            if (all != null) Shortcut = all.Name; else System.Media.SystemSounds.Beep.Play();
             return true;
         }
     }

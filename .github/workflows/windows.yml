@@ -1,0 +1,36 @@
+name: windows
+
+on:
+  push:
+    paths: ["windows/**", "shared/**", "assets/KeypadOverlay.ico", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 단위 테스트
+        run: dotnet run --project windows/KeypadOverlay.Tests -c Release
+      - name: 앱 빌드
+        run: dotnet build windows/KeypadOverlay -c Release -o out
+      - name: 화면 자체 시험
+        shell: pwsh
+        run: |
+          $p = Start-Process out/KeypadOverlay.exe -ArgumentList '--self-test', 'selftest' -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); Write-Host '시간 초과' }
+          if (Test-Path selftest/log.txt) { Get-Content selftest/log.txt -Encoding utf8 }
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest
+          path: selftest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KeypadOverlay-windows
+          path: out/KeypadOverlay.exe*

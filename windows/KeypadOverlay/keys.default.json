@@ -1,0 +1,52 @@
+{
+  "version": 3,
+  "layout": {
+    "columns": 3,
+    "rows": 2,
+    "knobs": [
+      "right"
+    ]
+  },
+  "keys": [
+    {
+      "shortcut": "ctrl+z",
+      "label": "실행 취소"
+    },
+    {
+      "shortcut": "ctrl+c",
+      "label": "복사"
+    },
+    {
+      "shortcut": "ctrl+v",
+      "label": "붙여넣기"
+    },
+    {
+      "shortcut": "ctrl+s",
+      "label": "저장"
+    },
+    {
+      "shortcut": "ctrl+f",
+      "label": "찾기"
+    },
+    {
+      "shortcut": "ctrl+slash",
+      "label": "주석"
+    }
+  ],
+  "knobs": [
+    [
+      {
+        "shortcut": "volume_down",
+        "label": "볼륨 내리기"
+      },
+      {
+        "shortcut": "mute",
+        "label": "음소거"
+      },
+      {
+        "shortcut": "volume_up",
+        "label": "볼륨 올리기"
+      }
+    ]
+  ]
+}

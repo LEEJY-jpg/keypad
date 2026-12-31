@@ -11,7 +11,6 @@ namespace Keypad.App
     // 키패드 배열 그림. 편집 모드에서는 누르면 고치기, 끌면 자리 바꾸기
     sealed class PadView : FrameworkElement
     {
-        static readonly Brush sub = Ui.Gray(0.8);
         static readonly string[] turn = { IconTable.TurnLeft, null, IconTable.Icons.First(d => d.Name == "refresh").Path };
 
         PadLayout layout = new PadLayout();
@@ -34,6 +33,11 @@ namespace Keypad.App
         public int Selected { get { return selected; } set { selected = value; InvalidateVisual(); } }
         // 불투명도는 배경에만 적용해서 글자는 또렷하게 둔다.
         public double BackAlpha { get { return backAlpha; } set { backAlpha = value; InvalidateVisual(); } }
+        bool white;
+        public bool White { get { return white; } set { white = value; InvalidateVisual(); } } // 키캡 색
+        PadLook Look { get { return white ? PadLook.White : PadLook.Black; } }
+        // 흰 키캡이 비치면 짙은 글자가 뒤 화면에 묻히므로 덜 투명하게 한다.
+        double CapAlpha { get { return white ? 0.7 + 0.3 * backAlpha : backAlpha; } }
         bool showKeys = true;
         public bool ShowKeys { get { return showKeys; } set { showKeys = value; InvalidateVisual(); } }
         // 비어 있지 않으면 위에 이름 줄을 둔다.
@@ -113,8 +117,8 @@ namespace Keypad.App
             if (ActualWidth <= 0) return;
             Size size = Base;
             c.PushTransform(new ScaleTransform(Factor, Factor));
-            c.DrawRoundedRectangle(Ui.Gray(0.12, 0.94 * backAlpha), null, new Rect(size), 14, 14);
-            if (editing) c.DrawRoundedRectangle(null, new Pen(Ui.Orange, 3), new Rect(2, 2, size.Width - 4, size.Height - 4), 12, 12);
+            c.DrawRoundedRectangle(Ui.Rgb(Look.Plate, 0.94 * backAlpha), null, new Rect(size), 14, 14);
+            c.DrawRoundedRectangle(null, new Pen(Ui.Rgb(Look.Edge, backAlpha), 1), new Rect(0.5, 0.5, size.Width - 1, size.Height - 1), 13.5, 13.5);
             if (Header > 0) Text(c, title, new Rect(10, 4, size.Width - 20, Header), 10.5, 9, FontWeights.Medium, Ui.Gray(0.85));
             c.PushTransform(new TranslateTransform(0, Header));
 
@@ -122,17 +126,21 @@ namespace Keypad.App
             for (int i = 0; i < Geo.Keys.Length; i++) DrawKey(c, ToRect(Geo.Keys[i]), layout.Cells[i], colors[i]);
             for (int n = 0; n < Geo.Panels.Length; n++) DrawKnob(c, n);
 
-            foreach (int i in Unsent()) { var r = Area(i); c.DrawEllipse(Ui.Orange, null, new Point(r.Right - 7.5, r.Top + 7.5), 3.5, 3.5); }
+            foreach (int i in Unsent())
+            {
+                var r = Area(i);
+                c.DrawEllipse(Ui.Rgb(i < PadGrid.MaxKeys && colors[i] == null ? Look.Dot : PadLook.PlateDot), null, new Point(r.Right - 11.5, r.Top + 9.5), 3.5, 3.5);
+            }
             var fill = Filling();
             if (fill != null)
             {
                 foreach (int i in fill.Got.Keys.Where(k => k != fill.Current))
                 {
-                    var r = Area(i); var dot = new Rect(r.Right - 14, r.Top + 3, 11, 11);
+                    var r = Area(i); var dot = new Rect(r.Right - 17, r.Top + 4, 11, 11);
                     c.DrawEllipse(Ui.Green, null, new Point(dot.X + 5.5, dot.Y + 5.5), 5.5, 5.5);
                     Ui.Shape(c, IconTable.Check, dot, 7, Brushes.Black);
                 }
-                if (fill.Current >= 0) c.DrawRoundedRectangle(Ui.Gray(1, 0.22), null, Area(fill.Current), 7, 7);
+                if (fill.Current >= 0) c.DrawRoundedRectangle(Ui.Rgb(white && fill.Current < PadGrid.MaxKeys ? 0x007AFF : 0xFFFFFF, 0.22), null, Area(fill.Current), 7, 7);
             }
             if (editing) DrawMarks(c, colors);
             c.Pop(); c.Pop();
@@ -140,10 +148,12 @@ namespace Keypad.App
 
         void DrawMarks(DrawingContext c, CellColor[] colors)
         {
+            // 키의 테두리는 흰 키캡에서도 보이게 키캡 바깥의 판 위에 그린다.
             Action<int, double, double> ring = (i, alpha, w) =>
             {
-                var r = Area(i); r.Inflate(-w / 2, -w / 2);
-                c.DrawRoundedRectangle(null, new Pen(Ui.Gray(1, alpha), w), r, 7, 7);
+                bool key = i < PadGrid.MaxKeys; double d = key ? w / 2 + 0.5 : -w / 2, round = key ? 9 : 7;
+                var r = Area(i); r.Inflate(d, d);
+                c.DrawRoundedRectangle(null, new Pen(Ui.Gray(1, alpha), w), r, round, round);
             };
             var shown = layout.Visible.ToList();
             if (shown.Contains(selected)) ring(selected, 1, 2);
@@ -153,7 +163,7 @@ namespace Keypad.App
             // 놓을 자리가 보이도록 조금 작게, 배경이 비치지 않게 그린다.
             var k = Geo.Keys[0]; double w2 = k.W - 10, h2 = k.H - 6;
             var at = new Rect(dragNow.X / Factor - w2 / 2, dragNow.Y / Factor - Header - h2 / 2, w2, h2);
-            c.DrawRoundedRectangle(Ui.Gray(0.12), null, at, 8, 8);
+            c.DrawRoundedRectangle(Ui.Rgb(Look.Plate), null, at, 8, 8);
             DrawKey(c, at, layout.Cells[dragFrom], dragFrom < PadGrid.MaxKeys ? colors[dragFrom] : null);
         }
 
@@ -163,24 +173,36 @@ namespace Keypad.App
         public bool Shows(Cell cell) { return cell.Shows ?? showKeys; }
         public string Subtitle(Cell cell) { return cell.Label.Length == 0 || !(Shows(cell) || editing) ? "" : Shortcut.Show(cell.Shortcut); }
 
+        // 밝은 윗면과 어두운 옆면으로 된 키캡. 반투명해도 두 색이 겹치지 않게 옆면은 테두리만 칠한다.
         void DrawKey(DrawingContext c, Rect r, Cell cell, CellColor color)
         {
-            c.DrawRoundedRectangle(color == null ? Ui.Gray(0.23, backAlpha) : Ui.Rgb(color.Rgb, backAlpha), null, r, 8, 8);
+            var cap = new Rect(r.X + 3, r.Y + 2, r.Width - 6, r.Height - 8);
+            var side = new GeometryGroup { FillRule = FillRule.EvenOdd };
+            side.Children.Add(new RectangleGeometry(r, 8, 8)); side.Children.Add(new RectangleGeometry(cap, 7, 7));
+            c.DrawGeometry(Ui.Rgb(color == null ? Look.Side : Darker(color.Rgb), CapAlpha), null, side);
+            c.DrawRoundedRectangle(Ui.Rgb(color == null ? Look.Top : color.Rgb, CapAlpha), null, cap, 7, 7);
+            int ink = color == null ? Look.Text : 0xFFFFFF, sub = color == null ? Look.Sub : 0xE6E6E6;
             var icon = Icons.Of(cell);
             string keys = Shortcut.Show(cell.Shortcut), name = cell.Label.Length == 0 ? keys : cell.Label, combo = Subtitle(cell);
             if (name.Length == 0 && icon == null)
             {
-                if (editing) Ui.Shape(c, "M12 5v14M5 12h14", r, 14, Ui.Gray(0.6));
+                if (editing) Ui.Shape(c, "M12 5v14M5 12h14", cap, 14, Ui.Rgb(sub));
                 return;
             }
             // 단축키를 숨겨 자리가 남으면 아이콘과 설명을 조금 키운다.
             double big = combo.Length == 0 && cell.Label.Length > 0 && keys.Length > 0 ? 1.15 : 1;
-            double iconH = icon == null ? 0 : 21 * big, nameH = (icon == null ? 19 : 16) * big, comboH = combo.Length == 0 ? 0 : 13;
-            double x = r.X + 3, w = r.Width - 6, y = r.Y + (r.Height - iconH - nameH - comboH) / 2;
-            if (icon != null) Ui.Icon(c, Dpi, icon, new Rect(x, y + 1, w, iconH - 2), 15 * big, Brushes.White);
-            Text(c, name, new Rect(x, y + iconH, w, nameH), (icon == null ? 14 : 12) * big, 8.5, FontWeights.SemiBold, Brushes.White);
+            double iconH = icon == null ? 0 : 20 * big, nameH = (icon == null ? 19 : 15) * big, comboH = combo.Length == 0 ? 0 : 13;
+            double x = cap.X + 2, w = cap.Width - 4, y = cap.Y + (cap.Height - iconH - nameH - comboH) / 2;
+            if (icon != null) Ui.Icon(c, Dpi, icon, new Rect(x, y + 1, w, iconH - 2), 15 * big, Ui.Rgb(ink));
+            Text(c, name, new Rect(x, y + iconH, w, nameH), (icon == null ? 14 : 12) * big, 8.5, FontWeights.SemiBold, Ui.Rgb(ink));
             // 편집하는 동안에만 보이는 단축키는 흐리게
-            if (comboH > 0) Text(c, combo, new Rect(x, y + iconH + nameH, w, comboH), 10, 7.5, FontWeights.Normal, Shows(cell) ? sub : Ui.Gray(0.8, 0.4));
+            if (comboH > 0) Text(c, combo, new Rect(x, y + iconH + nameH, w, comboH), 10, 7.5, FontWeights.Normal, Ui.Rgb(sub, Shows(cell) ? 1 : Look.Faded));
+        }
+
+        static int Darker(int rgb)
+        {
+            Func<int, int> part = shift => (int)Math.Round((rgb >> shift & 255) * 0.6) << shift;
+            return part(16) | part(8) | part(0);
         }
 
         void DrawKnob(DrawingContext c, int n)
@@ -189,34 +211,55 @@ namespace Keypad.App
             // 예전 설정의 "↺ 확대"에서 앞의 기호는 그림과 겹치므로 뺀다.
             var names = cells.Select(x => x.Label.Length == 0 ? Shortcut.Show(x.Shortcut) : x.Label.TrimStart('↺', '●', '↻', ' ')).ToArray();
             var at = Geo.Actions[n].Select(ToRect).ToArray();
-            var style = PadGeometry.Style(Geo.Panels[n]);
-            c.DrawRoundedRectangle(Ui.Gray(0.18, backAlpha), null, ToRect(Geo.Panels[n]), 8, 8);
-            for (int i = 0; i < 3; i++)
+            var soft = Ui.Rgb(PadLook.OnPlate);
+            if (PadGeometry.Style(Geo.Panels[n]) == PanelStyle.Rows)
             {
-                var r = at[i];
-                if (style == PanelStyle.Rows)
+                c.DrawRoundedRectangle(Ui.Gray(1, 0.06 * backAlpha), null, ToRect(Geo.Panels[n]), 8, 8);
+                for (int i = 0; i < 3; i++)
                 {
-                    if (i == 1) c.DrawEllipse(sub, null, new Point(r.X + 11, r.Y + r.Height / 2), 2.5, 2.5);
-                    else Ui.Shape(c, turn[i], new Rect(r.X + 5, r.Y, 12, r.Height), 9, sub);
+                    var r = at[i];
+                    if (i == 1) c.DrawEllipse(soft, null, new Point(r.X + 11, r.Y + r.Height / 2), 2.5, 2.5);
+                    else Ui.Shape(c, turn[i], new Rect(r.X + 5, r.Y, 12, r.Height), 9, soft);
                     Text(c, names[i], new Rect(r.X + 20, r.Y, r.Width - 22, r.Height), Math.Min(11, r.Height * 0.7), 8, FontWeights.Medium, Brushes.White, TextAlignment.Left);
-                    continue;
                 }
-                bool big = style == PanelStyle.Dial && i == 1;
-                double h = big ? 14 : 13;
-                var top = new Rect(r.X, r.Y + 2, r.Width, Math.Max(0, r.Height - h - 4));
-                var icon = Icons.Of(cells[i]);
-                double size = 13;
-                if (i == 1)
-                {
-                    double d = Math.Max(0, Math.Min(top.Height, top.Width) - 2);
-                    var center = new Point(top.X + top.Width / 2, top.Y + top.Height / 2);
-                    c.DrawEllipse(Ui.Gray(0.27, backAlpha), new Pen(Ui.Gray(0.6), 1.5), center, d / 2, d / 2);
-                    top = new Rect(center.X - d * 0.3, center.Y - d * 0.3, d * 0.6, d * 0.6); size = big ? 19 : 12;
-                }
-                if (icon != null) Ui.Icon(c, Dpi, icon, top, size, Brushes.White);
-                else if (i != 1) Ui.Shape(c, turn[i], top, size, sub);
-                Text(c, names[i], new Rect(r.X + 1, r.Bottom - h - 1, r.Width - 2, h), big ? 10.5 : 10, 7.5, FontWeights.Medium, Brushes.White);
+                return;
             }
+            DrawDial(c, at[1], cells[1], names[1]);
+            // 돌리는 방향을 먼저, 아이콘이 있으면 그 옆에
+            foreach (int i in new[] { 0, 2 })
+            {
+                var r = at[i]; var pic = new Rect(r.X, r.Bottom - 32, r.Width, 17); double mid = r.X + r.Width / 2;
+                var icon = Icons.Of(cells[i]);
+                if (icon == null) Ui.Shape(c, turn[i], pic, 12, soft);
+                else
+                {
+                    Ui.Shape(c, turn[i], new Rect(mid - 17, pic.Y, 14, 17), 10, soft);
+                    Ui.Icon(c, Dpi, icon, new Rect(mid, pic.Y, 18, 17), 12, Brushes.White);
+                }
+                Text(c, names[i], new Rect(r.X + 1, r.Bottom - 14, r.Width - 2, 13), 10.5, 7.5, FontWeights.Medium, Brushes.White);
+            }
+        }
+
+        // 위에서 본 노브. 누르기의 설명은 안에 적고, 넉넉하면 아이콘도 넣는다.
+        void DrawDial(DrawingContext c, Rect r, Cell cell, string name)
+        {
+            double d = Math.Min(Math.Min(r.Width, r.Height), 72) - 4, half = d / 2;
+            var o = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+            var ring = new GeometryGroup { FillRule = FillRule.EvenOdd };
+            ring.Children.Add(new EllipseGeometry(o, half, half)); ring.Children.Add(new EllipseGeometry(o, half - 4, half - 4));
+            c.DrawGeometry(Ui.Rgb(Look.Ring, CapAlpha), null, ring);
+            c.DrawEllipse(Ui.Rgb(Look.Face, CapAlpha), null, o, half - 4, half - 4);
+            var pen = new Pen(Ui.Rgb(Look.Tick), 1.2);
+            for (int i = 0; i < 24; i++)
+            {
+                var v = new Vector(Math.Cos(i * Math.PI / 12), Math.Sin(i * Math.PI / 12));
+                c.DrawLine(pen, o + v * (half - 3.2), o + v * (half - 0.6));
+            }
+            double w = d - 12; var ink = Ui.Rgb(Look.Text);
+            var icon = d >= 60 || name.Length == 0 ? Icons.Of(cell) : null;
+            if (icon == null) { Text(c, name, new Rect(o.X - w / 2, o.Y - 8, w, 16), 11, 7.5, FontWeights.SemiBold, ink); return; }
+            Ui.Icon(c, Dpi, icon, new Rect(o.X - 12, o.Y - (name.Length == 0 ? 10 : 19), 24, 20), 15, ink);
+            Text(c, name, new Rect(o.X - w / 2 + 2, o.Y + 2, w - 4, 14), 10.5, 7.5, FontWeights.SemiBold, ink);
         }
 
         static Rect ToRect(Box b) { return new Rect(b.X, b.Y, b.W, b.H); }

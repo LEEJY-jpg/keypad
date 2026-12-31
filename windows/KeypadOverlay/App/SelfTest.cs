@@ -77,6 +77,17 @@ namespace Keypad.App
             Action<bool> chain = on => { c.Editor.Chain.IsChecked = on; c.Editor.Chain.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
             Action<bool> showKey = on => { c.Editor.ShowBox.IsChecked = on; c.Editor.ShowBox.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
             Action<int> digits = n => { for (int i = 0; i < n; i++) key(i % 10 == 9 ? 0x30 : 0x31 + i % 10, 0x02 + i % 10, none); };
+            // 그림으로 남길 예시 배열
+            Dictionary<int, string> sentBefore = null;
+            Action<PadGrid> sample = g =>
+            {
+                var l = new PadLayout { Grid = g };
+                var cells = new[] { new Cell("ctrl+c", "복사"), new Cell("ctrl+v", "붙여넣기"), new Cell("ctrl+s", "저장"), new Cell("ctrl+shift+r", "SVN 커밋", "", "purple"), new Cell("shift+cmd+s", "캡처"), new Cell("ctrl+f", "찾기"),
+                    new Cell("ctrl+t", "새 탭"), new Cell("ctrl+w", "창 닫기"), new Cell("ctrl+z", "실행 취소"), new Cell("ctrl+p", "인쇄"), new Cell("ctrl+a", "전체 선택"), new Cell("ctrl+alt+s", ""),
+                    new Cell("ctrl+num_minus", "축소"), new Cell("ctrl+num_0", "원래 크기"), new Cell("ctrl+num_plus", "확대"), new Cell("volume_down", "볼륨 내리기"), new Cell("mute", "음소거"), new Cell("volume_up", "볼륨 올리기") };
+                for (int i = 0; i < cells.Length; i++) l.Cells[i] = cells[i];
+                File.WriteAllText(config, l.ToJson()); c.Infos[0].Sent = l.AsSent; p0().Reload();
+            };
             int zoomIn = PadLayout.KnobIndex(0, 0);
 
             // 안내창을 여는 동작은 그 창이 닫힐 때까지 돌아오지 않으므로 단계의 마지막에 둔다.
@@ -266,6 +277,20 @@ namespace Keypad.App
                 () => { check("Esc로 취소하면 원래대로", c.Fill == null && !p0().View.Editing && cell(0).Shortcut == "ctrl+c" && file() == saved && fits()); p0().StartFill(); key(0x1B, 0x01, none); },
                 () => { check("채운 것이 없으면 Esc로 바로 취소", c.Fill == null && Dialog.Current == null && file() == saved); p0().StartFill(); p0().SetEditing(false); check("편집을 끝내면 함께 취소", c.Fill == null && !p0().View.Editing && file() == saved);
                     c.StartBlank(c.Infos[0]); c.StartBlank(new PadInfo { File = "keys-9.json" }); check("설정 파일이 없을 때만 빈 배열로 만듦", file() == saved && PadLayout.Parse(File.ReadAllText(Path.Combine(data, "keys-9.json"))).IsBlank);
+
+                // ---- 키캡 색과 노브 그림
+                    sentBefore = c.Infos[0].Sent; sample(new PadGrid()); c.OpenSettings(p0()); },
+                () => { var s = c.Settings; check("키캡은 검정으로 시작", s.Cap.SelectedIndex == 0 && !p0().View.White); s.Cap.SelectedIndex = 1;
+                    check("흰 키캡 저장", p0().View.White && PadInfo.ParseList(File.ReadAllText(Path.Combine(data, "pads.json")))[0].Cap == "white"); snap((FrameworkElement)s.Content, "settings-cap"); s.Close(); },
+                () => { snap(p0().View, "white-3x2"); c.SetOpacity(30); snap(p0().View, "white-3x2-30"); c.SetOpacity(100); p0().SetEditing(true); c.Infos[0].Sent.Remove(3); p0().Changed(); p0().View.Selected = 1; },
+                () => { check("흰 키캡에서도 점 표시", dots(new[] { 2 })); snap((FrameworkElement)p0().Content, "white-3x2-edit"); p0().View.Selected = -1; p0().SetEditing(false);
+                    c.Infos[0].Sent = p0().View.Pad.AsSent; p0().Changed(); p0().SetWhite(false); check("다시 검정으로", !p0().View.White && c.Infos[0].Cap == null); },
+                () => { snap(p0().View, "black-3x2"); p0().EditLayout(); },
+                () => { grid().Preset.SelectedIndex = 3; snapTop("layout-4x3"); press("저장"); },
+                () => { check("4×3에 노브 2개", p0().View.Pad.Grid.Same(new PadGrid(4, 3, KnobSide.Right, KnobSide.Right)) && fits() && p0().View.Geo.Panels.All(x => PadGeometry.Style(x) == PanelStyle.Dial)); sample(p0().View.Pad.Grid); },
+                () => { snap(p0().View, "black-4x3"); p0().SetWhite(true); snap(p0().View, "white-4x3"); p0().SetWhite(false); p0().SetEditing(true); c.Infos[0].Sent.Remove(6); p0().Changed(); },
+                () => { snap((FrameworkElement)p0().Content, "black-4x3-edit"); p0().SetEditing(false); sample(new PadGrid(3, 2, KnobSide.Top)); },
+                () => { snap(p0().View, "black-top"); c.Infos[0].Sent = sentBefore;
 
                 // ---- 좁은 배열
                     keep.Grid = new PadGrid(1, 2); File.WriteAllText(config, keep.ToJson()); c.SetScale(80); p0().SetEditing(true); },

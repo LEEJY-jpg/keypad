@@ -12,7 +12,7 @@ namespace Keypad.App
     static class Ui
     {
         public static readonly FontFamily Font = new FontFamily("Segoe UI, Malgun Gothic");
-        public static readonly Brush Orange = Rgb(0xFF9500), Warn = Rgb(0xB45309), Green = Rgb(0x34C759);
+        public static readonly Brush Warn = Rgb(0xB45309), Green = Rgb(0x34C759);
         static readonly Dictionary<string, Geometry> shapes = new Dictionary<string, Geometry>();
         static readonly ControlTemplate flat = FlatTemplate();
 

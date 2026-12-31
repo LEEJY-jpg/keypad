@@ -61,7 +61,7 @@ namespace Keypad.Core
         public readonly Box[] Panels;    // 노브마다 하나
         public readonly Box[][] Actions; // 노브마다 왼쪽, 누르기, 오른쪽
 
-        public static PanelStyle Style(Box p) { return p.W >= 150 ? PanelStyle.Columns : p.H >= 104 ? PanelStyle.Dial : PanelStyle.Rows; }
+        public static PanelStyle Style(Box p) { return p.W >= 150 ? PanelStyle.Columns : p.H >= 88 ? PanelStyle.Dial : PanelStyle.Rows; }
 
         public PadGeometry(PadGrid g)
         {

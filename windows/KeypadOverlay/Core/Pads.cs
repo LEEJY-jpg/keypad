@@ -14,6 +14,7 @@ namespace Keypad.Core
         public double? X, Y;                 // 창 위치
         public Dictionary<int, string> Sent; // 키 번호마다 키패드에 마지막으로 저장한 단축키. 읽어 올 수 없어 앱이 기억한다. 아직 정하지 않았으면 null
         public bool Asked;                   // 빈 배열을 눌러서 채울지 물어봤는지
+        public string Cap;                   // 키캡 색. "white"면 흰색, 없으면 검정
 
         // 형식이 잘못됐으면 빈 목록
         public static List<PadInfo> ParseList(string json)
@@ -27,7 +28,7 @@ namespace Keypad.Core
                     var sent = get("sent") as Dictionary<string, object>;
                     return new PadInfo
                     {
-                        File = (string)d["file"], Name = get("name") as string ?? "", Port = get("port") as string, X = number("x"), Y = number("y"), Asked = Equals(get("asked"), true),
+                        File = (string)d["file"], Name = get("name") as string ?? "", Port = get("port") as string, Cap = get("cap") as string, X = number("x"), Y = number("y"), Asked = Equals(get("asked"), true),
                         Sent = sent == null ? null : sent.ToDictionary(p => int.Parse(p.Key, CultureInfo.InvariantCulture), p => (string)p.Value),
                     };
                 }).ToList();
@@ -39,7 +40,7 @@ namespace Keypad.Core
         {
             return new JavaScriptSerializer().Serialize(list.Select(p => new Dictionary<string, object>
             {
-                { "file", p.File }, { "name", p.Name }, { "port", p.Port }, { "x", p.X }, { "y", p.Y }, { "asked", p.Asked },
+                { "file", p.File }, { "name", p.Name }, { "port", p.Port }, { "cap", p.Cap }, { "x", p.X }, { "y", p.Y }, { "asked", p.Asked },
                 { "sent", p.Sent == null ? null : p.Sent.ToDictionary(s => s.Key.ToString(CultureInfo.InvariantCulture), s => s.Value) },
             }).ToArray());
         }

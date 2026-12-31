@@ -14,7 +14,7 @@ namespace Keypad.App
     sealed class SettingsWindow : Window
     {
         static readonly int[] scales = { 80, 100, 140 }, modes = { 2, 1, 0 };
-        public readonly ComboBox Scale = Combo("작게", "보통", "크게"), Mode = Combo("항상 위", "일반 창처럼 (다른 창에 가려짐)", "바탕화면에 붙이기 (맨 아래)"), Which = Combo(), Knob = Combo();
+        public readonly ComboBox Scale = Combo("작게", "보통", "크게"), Mode = Combo("항상 위", "일반 창처럼 (다른 창에 가려짐)", "바탕화면에 붙이기 (맨 아래)"), Which = Combo(), Cap = Combo("검정", "흰색"), Knob = Combo();
         public readonly Slider Alpha = new Slider { Minimum = 30, Maximum = 100, TickFrequency = 5, SmallChange = 5, LargeChange = 10, IsSnapToTickEnabled = true, Width = 180, VerticalAlignment = VerticalAlignment.Center };
         public readonly CheckBox ShowKeys = new CheckBox { Content = "키에 단축키 표시", ToolTip = "키마다 다르게 하려면 그 키를 고칠 때 정합니다." };
         readonly CheckBox autoStart = new CheckBox { Content = "로그인할 때 자동 실행" };
@@ -53,6 +53,7 @@ namespace Keypad.App
             whichRow = row("창", new UIElement[] { Which });
             nameRow = row("이름", new UIElement[] { name, Ui.Push("이름 바꾸기…", () => Do(Pad.Rename)) });
             row("배열", new UIElement[] { shape, Ui.Push("배열 바꾸기…", () => Do(Pad.EditLayout)) });
+            row("키캡 색", new UIElement[] { Cap });
             row("단축키", new UIElement[] { Ui.Push("키를 눌러 채우기…", () => Pad.StartFill()) });
             knobRow = row("노브", new UIElement[] { Knob });
             row("USB", new UIElement[] { usb, port, new TextBlock { Width = 8 }, Ui.Push("연결 진단…", () => Do(Diagnose)) });
@@ -66,6 +67,7 @@ namespace Keypad.App
             ShowKeys.Click += (s, e) => app.SetShowKeys(ShowKeys.IsChecked == true);
             autoStart.Click += (s, e) => Controller.AutoStart = autoStart.IsChecked == true;
             Which.SelectionChanged += (s, e) => { if (!filling && Which.SelectedIndex >= 0) { current = app.Pads[Which.SelectedIndex]; Controller.Later(Refresh); } };
+            Cap.SelectionChanged += (s, e) => { if (!filling && Cap.SelectedIndex >= 0) Pad.SetWhite(Cap.SelectedIndex == 1); };
             Knob.SelectionChanged += (s, e) => { int k = Knob.SelectedIndex - 1; if (!filling && k >= 0) Controller.Later(() => Do(() => Pad.RestoreKnob(k))); };
             // 열려 있는 동안 USB 연결 상태를 갱신한다.
             timer.Tick += (s, e) => RefreshPort(); timer.Start();
@@ -86,7 +88,7 @@ namespace Keypad.App
             Alpha.Value = app.Prefs.Opacity; percent.Text = app.Prefs.Opacity + "%"; autoStart.IsChecked = Controller.AutoStart; ShowKeys.IsChecked = app.Prefs.ShowKeys;
             Which.Items.Clear(); foreach (var i in app.Pads) Which.Items.Add(i.Info.Name);
             Which.SelectedIndex = app.Pads.IndexOf(p);
-            name.Text = p.Info.Name;
+            name.Text = p.Info.Name; Cap.SelectedIndex = p.View.White ? 1 : 0;
             shape.Text = p.Valid ? $"키 {g.Columns}×{g.Rows}, 노브 {g.Knobs.Length}개" : "설정 파일을 읽지 못했습니다";
             Knob.Items.Clear(); Knob.Items.Add("확대/축소로 되돌리기");
             for (int k = 0; k < g.Knobs.Length; k++) Knob.Items.Add(g.Knobs.Length == 1 ? "이 노브 되돌리기…" : $"노브 {k + 1} 되돌리기…");

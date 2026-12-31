@@ -142,6 +142,8 @@ static class Program
     {
         var d = new PadGeometry(new PadGrid());
         Check("default size", d.Width == 342 && d.Height == 137);
+        Check("round knobs", new PadGeometry(new PadGrid(4, 3, KnobSide.Right, KnobSide.Right)).Panels.All(p => PadGeometry.Style(p) == PanelStyle.Dial)
+            && new PadGeometry(new PadGrid(4, 3, KnobSide.Right, KnobSide.Right, KnobSide.Right)).Panels.All(p => PadGeometry.Style(p) == PanelStyle.Rows));
         var all = new List<KnobSide[]> { new KnobSide[0] };
         var last = all.ToList();
         for (int i = 0; i < PadGrid.MaxKnobs; i++)
@@ -247,10 +249,11 @@ static class Program
         PadInfo.Assign(two, 1, "A");
         Check("moved", two[0].Port == null && two[1].Port == "A" && PadInfo.FreeName(two) == "키패드 2");
 
-        two[0].X = -12.5; two[0].Y = 7; two[0].Asked = true; two[1].Sent = new Dictionary<int, string> { { 13, "mute" } };
+        two[0].X = -12.5; two[0].Y = 7; two[0].Asked = true; two[1].Cap = "white"; two[1].Sent = new Dictionary<int, string> { { 13, "mute" } };
         var r = PadInfo.ParseList(PadInfo.ToJson(two));
         Check("saved", r.Count == 2 && r[0].File == "keys.json" && r[0].Name == "키패드 1" && r[0].Port == null && r[0].X == -12.5 && r[0].Y == 7 && r[0].Asked && r[0].Sent == null
-            && r[1].File == "keys-2.json" && r[1].Port == "A" && r[1].X == null && !r[1].Asked && r[1].Sent.Count == 1 && r[1].Sent[13] == "mute");
+            && r[1].File == "keys-2.json" && r[1].Port == "A" && r[1].X == null && !r[1].Asked && r[1].Sent.Count == 1 && r[1].Sent[13] == "mute" && r[0].Cap == null && r[1].Cap == "white");
+        Check("old list", PadInfo.ParseList("[{\"file\":\"keys.json\"}]").Single().Cap == null);
         Check("broken", PadInfo.ParseList("{").Count == 0 && PadInfo.ParseList("").Count == 0 && PadInfo.ParseList("[{}]").Count == 0);
     }
 

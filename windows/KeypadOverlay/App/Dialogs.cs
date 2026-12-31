@@ -235,6 +235,7 @@ namespace Keypad.App
         {
             P("3×2, 노브 1개", new PadGrid()),
             P("3×3, 노브 2개", new PadGrid(3, 3, KnobSide.Right, KnobSide.Right)),
+            P("4×3, 노브 2개", new PadGrid(4, 3, KnobSide.Right, KnobSide.Right)),
             P("4×3, 노브 3개", new PadGrid(4, 3, KnobSide.Right, KnobSide.Right, KnobSide.Right)),
             P("3×4, 노브 2개", new PadGrid(3, 4, KnobSide.Top, KnobSide.Top)),
             P("3×1, 노브 1개", new PadGrid(3, 1, KnobSide.Right)),
@@ -254,9 +255,9 @@ namespace Keypad.App
 
         static ComboBox Combo(double w) { return new ComboBox { Width = w, Margin = new Thickness(0, 0, 8, 0) }; }
 
-        public LayoutDialog(PadLayout l) : base("키패드 배열", "창에 보이는 배열만 바뀝니다. 키패드에 저장된 단축키는 그대로입니다.")
+        public LayoutDialog(PadLayout l, bool white) : base("키패드 배열", "창에 보이는 배열만 바뀝니다. 키패드에 저장된 단축키는 그대로입니다.")
         {
-            layout = l;
+            layout = l; preview.White = white;
             Preset.Items.Add("자주 쓰는 배열 고르기"); foreach (var p in Presets) Preset.Items.Add(p.Key);
             Preset.SelectedIndex = 0;
             for (int i = 1; i <= PadGrid.MaxSide; i++) { Columns.Items.Add(i + "칸"); Rows.Items.Add(i + "칸"); }

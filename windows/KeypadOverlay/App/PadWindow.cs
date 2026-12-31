@@ -39,7 +39,7 @@ namespace Keypad.App
             Content = root;
             SizeChanged += (s, e) => PlaceButtons();
 
-            View.BackAlpha = c.Prefs.Opacity / 100.0; View.ShowKeys = c.Prefs.ShowKeys;
+            View.BackAlpha = c.Prefs.Opacity / 100.0; View.ShowKeys = c.Prefs.ShowKeys; View.White = info.Cap == "white";
             View.Unsent = () => Unsent;
             View.Filling = () => Filling ? app.Fill.Session : null;
             View.Touched = () => { if (app.Editor != null) app.Editor.Finish(true); };
@@ -103,6 +103,7 @@ namespace Keypad.App
             if (Valid && Info.Sent == null) { Info.Sent = View.Pad.AsSent; app.SaveInfos(); }
             Changed();
         }
+        public void SetWhite(bool on) { Info.Cap = on ? "white" : null; View.White = on; app.SaveInfos(); }
         public void Changed() { View.Refresh(); UpdateButtons(); }
 
         // 칸의 저장 상태. warn이면 눈에 띄게 보여 준다.
@@ -264,7 +265,7 @@ namespace Keypad.App
             SendButton.Content = Filling ? (narrow ? "채우는 중" : "키를 눌러 채우는 중") : n == 0 ? "모두 보냄" : narrow ? $"보내기 {n}" : $"키패드에 보내기 ({n})";
             EndButton.Content = narrow ? "끝내기" : "편집 끝내기";
             SendButton.IsEnabled = n > 0; EndButton.IsEnabled = !Filling;
-            SendButton.Background = n > 0 ? Ui.Rgb(0xC25400) : Ui.Gray(0.36);
+            SendButton.Background = n > 0 ? Ui.Rgb(PadLook.Send) : Ui.Gray(0.36);
             SendButton.Opacity = n > 0 ? 1 : 0.6; EndButton.Opacity = Filling ? 0.6 : 1;
             SendButton.Visibility = EndButton.Visibility = View.Editing ? Visibility.Visible : Visibility.Collapsed;
             PlaceButtons();
@@ -372,7 +373,7 @@ namespace Keypad.App
             if (Dialog.Current != null) return;
             Reload();
             if (!Valid) { System.Media.SystemSounds.Beep.Play(); return; }
-            var d = new LayoutDialog(View.Pad);
+            var d = new LayoutDialog(View.Pad, View.White);
             if (d.Run() == "저장" && d.Grid.Problem == null)
             {
                 var old = View.Pad.Grid; View.Pad.Grid = d.Grid;

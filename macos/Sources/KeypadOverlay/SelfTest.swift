@@ -16,7 +16,7 @@ func startSelfTest(_ d: App) {
   let A: UInt32 = 0x100, B: UInt32 = 0x200
   var ports: [UInt32] = [], plugged = [USBPad(entry: 1, port: A)]
   sendToPad = { if boom { throw PadError("시험용 실패") }; if let n = failAfter { if n == 0 { throw PadError("시험용 실패") }; failAfter = n - 1 }; sent.append($0); ports.append($1) }
-  connectedPads = { plugged }
+  connectedPads = { plugged }; autoOffer = false
   discard = { try FileManager.default.removeItem(at: $0) }
   var p0: PadWindow { d.pads[0] }
   var p1: PadWindow { d.pads[1] }
@@ -34,9 +34,12 @@ func startSelfTest(_ d: App) {
   // 편집창을 닫고 바뀐 키를 모두 보낸다.
   func send(_ w: PadWindow) { press("완료"); later { w.sendAll() } }
 
-  func check(_ name: String, _ ok: Bool) { print(ok ? "ok  " : "FAIL", name); if !ok { failures += 1 } }
+  func check(_ name: String, _ ok: Bool) {
+    print(ok ? "ok  " : "FAIL", name)
+    if !ok { failures += 1; print("      창", d.pads.map { NSStringFromRect($0.win.frame) }, "화면", NSScreen.screens.map { NSStringFromRect($0.visibleFrame) }) }
+  }
   func subs(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(subs) }
-  func top() -> NSWindow? { NSApp.modalWindow ?? d.editor?.window }
+  func top() -> NSWindow? { NSApp.modalWindow ?? d.editor?.window ?? d.fill?.window }
   func views() -> [NSView] { top().map { subs($0.contentView!) } ?? [] }
   func text() -> String { views().compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n") }
   func recorder() -> RecorderField? { views().compactMap { $0 as? RecorderField }.first }
@@ -84,6 +87,7 @@ func startSelfTest(_ d: App) {
   func footerButton() -> NSButton? { subs(p0.pad).compactMap { $0 as? NSButton }.first { $0.title.contains("보내") || $0.title.contains("보냄") } }
   func swatch(_ t: String) { views().compactMap { $0 as? NSButton }.first { $0.toolTip == t }?.performClick(nil) }
   func fits() -> Bool { let f = CGFloat(d.scale) / 100, s = p0.pad.base; return abs(p0.win.frame.width - s.width * f) < 1 && abs(p0.win.frame.height - s.height * f) < 1 }
+  var keep = Layout(keys: [], knobs: []), saved = ""
   var small = NSRect.zero, big = NSRect.zero
   func file() -> String { (try? String(contentsOf: tmp, encoding: .utf8)) ?? "" }
 
@@ -223,6 +227,36 @@ func startSelfTest(_ d: App) {
     { let saved = try? JSONDecoder().decode([PadInfo].self, from: ud.data(forKey: "pads")!); check("창 목록 저장", saved == d.infos && saved?.count == 2); later { p1.removeSelf() } },
     { check("없애기 전에 물음", text().contains("없앨까요")); press("없애기") },
     { check("하나 남으면 이름 줄 없음", d.pads.count == 1 && d.infos.count == 1 && p0.pad.title.isEmpty && fits() && !file().isEmpty && !FileManager.default.fileExists(atPath: folder.appendingPathComponent("keys-2.json").path)) },
+    // 눌러서 채우기
+    { plugged = [USBPad(entry: 1, port: A)]; d.infos[0].asked = nil; later { d.offerFill() } },
+    { check("내용이 있으면 묻지 않음", NSApp.modalWindow == nil); keep = p0.pad.layout_; p0.pad.layout_ = Layout(keys: [], knobs: []); try? p0.save(); d.infos[0].sent = [:]; plugged = []; later { d.offerFill() } },
+    { check("키패드가 없으면 묻지 않음", NSApp.modalWindow == nil && d.infos[0].asked == nil); plugged = [USBPad(entry: 1, port: A)]; later { d.offerFill() } },
+    { check("빈 배열에 연결되면 물음", text().contains("키를 눌러 채울까요")); press("나중에") },
+    { later { d.offerFill() } },
+    { check("한 번만 물음", NSApp.modalWindow == nil); sent = []; p0.openSettings(); later { settingsPress("키를 눌러 채우기…") } },
+    { check("채우기 시작", d.fill != nil && !d.settings.window.isVisible && p0.pad.editing && text().contains("윗줄 왼쪽 키를 누르세요") && footerButton() == nil && p0.pad.selected == 0); key(8, [.command]) },
+    { check("들어온 값으로 채우고 다음 칸으로", p0.pad.layout_[0] == Cell("⌘C", "복사") && text().contains("2 / 9") && !file().contains("cmd+c")); key(8, [.command]); key(8, [.command]) },
+    { check("이어서 들어온 같은 입력은 무시", d.fill?.session.step == 1 && text().contains("2 / 9")); later { d.fill?.got("⌘C") } },
+    { check("이미 넣은 값이면 확인", text().contains("이미 넣었습니다") && views().contains { ($0 as? NSButton)?.title == "이 칸도 같음" && !$0.isHidden }); snap(top()?.contentView, "fill-same")
+      let b = views().compactMap { $0 as? NSButton }.filter { !$0.isHidden }.map { $0.alignmentRect(forFrame: $0.frame) }; check("채우기 버튼이 겹치지 않음", b.count == 4 && b.indices.allSatisfy { i in b.indices.allSatisfy { $0 == i || !b[i].intersects(b[$0]) } }); press("이 칸도 같음") },
+    { check("같은 값 넣기", p0.pad.layout_[1] == Cell("⌘C", "복사") && d.fill?.session.step == 2); press("이전") },
+    { key(1, [.control, .option]) },
+    { check("이전 칸을 다시 채움", p0.pad.layout_[1] == Cell("⌃⌥S") && d.fill?.session.step == 2); key(10, []) },
+    { check("모르는 키 안내", text().contains("저장할 수 없는 키") && d.fill?.session.step == 2); snap(p0.pad, "fill"); snap(top()?.contentView, "fill-pop"); press("건너뛰기") },
+    { click(p0.pad.rect(5)) },
+    { check("칸을 눌러 옮기기", text().contains("아랫줄 오른쪽 키")); mediaKey(7) },
+    { check("미디어 키도 채움", p0.pad.layout_[5] == Cell("음소거", "음소거") && text().contains("노브 왼쪽으로 돌리기") && text().contains("한 칸만")); for _ in 0..<3 { key(69, [.command, .numericPad]) } },
+    { check("노브를 여러 칸 돌려도 하나만", d.fill?.session.step == 7 && p0.pad.layout_[12] == Cell("⌘Num+", "확대")); key(82, [.command, .numericPad]) },
+    { key(78, [.command, .numericPad]) },
+    { check("끝나면 요약", text().contains("6칸을 채웠습니다") && text().contains("건너뛴 3칸")); snap(top()?.contentView, "fill-end"); press("저장") },
+    { check("채운 값 저장", d.fill == nil && p0.pad.editing && file().contains("ctrl+alt+s") && file().contains("mute") && p0.pad.layout_[2].shortcut.isEmpty)
+      check("점이 없고 키패드에 보내지 않음", p0.unsent.isEmpty && sent.isEmpty && d.infos[0].sent == [1: "cmd+c", 2: "ctrl+alt+s", 6: "mute", 13: "cmd+num_plus", 14: "cmd+num_0", 15: "cmd+num_minus"]); p0.setEditing(false); saved = file(); p0.startFill() },
+    { key(9, [.command]) },
+    { check("다시 채우기 미리보기", p0.pad.layout_[0] == Cell("⌘V", "붙여넣기")); key(53, []) },
+    { check("Esc로 취소하면 원래대로", d.fill == nil && !p0.pad.editing && p0.pad.layout_[0] == Cell("⌘C", "복사") && file() == saved && fits()); p0.startFill(); p0.setEditing(false) },
+    { check("편집을 끝내면 함께 취소", d.fill == nil && !p0.pad.editing && file() == saved); p0.pad.layout_ = keep; try? p0.save()
+      let was = file(); d.startBlank(d.infos[0]); d.startBlank(PadInfo(file: "keys-9.json")); let l = try? JSONDecoder().decode(Layout.self, from: Data(contentsOf: folder.appendingPathComponent("keys-9.json")))
+      check("설정 파일이 없을 때만 빈 배열로 만듦", l?.isBlank == true && file() == was) },
     { ud.set(80, forKey: "scale"); p0.pad.layout_.grid = Grid(columns: 1, rows: 2, knobs: []); try? p0.save(); p0.setEditing(true); p0.pad.layoutSubtreeIfNeeded()
       let b = subs(p0.pad).compactMap { $0 as? NSButton }.map(\.frame), keys = [0, 1].map(p0.pad.rect), inside = p0.pad.bounds
       check("버튼 글자가 잘리지 않음", subs(p0.pad).compactMap { $0 as? NSButton }.allSatisfy { $0.fittingSize.width <= $0.frame.width + 0.5 })

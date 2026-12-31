@@ -18,6 +18,28 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(Set(keyTable.map(\.macKey)).count, keyTable.count)
   }
 
+  func testFill() {
+    let old = Layout(keys: [["⌃⌥S", "가"], ["⌘C", "내 복사"]], knobs: [])
+    var f = FillSession(old)
+    XCTAssertEqual(f.press("⌃⌥S"), .filled)
+    XCTAssertEqual(f.press("⌃⌥S"), .same(0)); XCTAssertEqual(f.press(nil), .unknown); XCTAssertEqual(f.current, 1)
+    XCTAssertEqual(f.press("⌘V"), .filled); XCTAssertEqual(f.press("⌘C"), .filled); f.skip()
+    XCTAssertEqual(f.layout[0], ["⌃⌥S", "가"]); XCTAssertEqual(f.layout[1], ["⌘V", "붙여넣기"]); XCTAssertEqual(f.layout[2], ["⌘C", "내 복사"])
+    XCTAssertEqual(f.sent, [1: "ctrl+alt+s", 2: "cmd+v", 3: "cmd+c"]); XCTAssertEqual(f.layout.unsent(f.sent), [])
+    f.go(1); f.skip(); XCTAssertEqual(f.layout[1], old[1]); XCTAssertEqual(f.current, 2)
+    // 지정한 키 번호로 기록
+    var g = FillSession(Layout(grid: Grid(columns: 2, rows: 1, knobs: [], keyIds: [2, 1]), keys: [], knobs: []))
+    XCTAssertTrue(g.old.isBlank); _ = g.press("A"); XCTAssertEqual(g.sent, [2: "a"])
+  }
+  func testCommonLabels() {
+    for (k, label) in commonLabels {
+      XCTAssertEqual(Shortcut(neutral: k)?.neutral, k)
+      XCTAssertFalse(Icon.suggest(Cell("", label)).isEmpty, label)
+    }
+    XCTAssertEqual(Icon.suggest(Cell("", "실행 취소")).first?.name, "undo")
+    XCTAssertEqual(commonLabel("음소거"), "음소거"); XCTAssertEqual(commonLabel("⌃⌥S"), "")
+  }
+
   func testVectors() throws {
     let j = try json("test-vectors.json"), size = try XCTUnwrap(j["packetSize"] as? Int)
     let controls = (1...12).map { "key\($0)" } + ["knob", "knob2", "knob3"].flatMap { k in ["left", "press", "right"].map { "\(k)_\($0)" } }

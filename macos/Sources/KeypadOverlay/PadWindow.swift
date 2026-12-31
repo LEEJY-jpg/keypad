@@ -39,7 +39,8 @@ final class PadWindow: NSObject {
 
   // ---- 키패드에 저장한 값
   private var sent: [Int: String] { app.pads.firstIndex { $0 === self }.flatMap { app.infos[$0].sent } ?? [:] }
-  var unsent: [Int] { pad.valid ? pad.layout_.unsent(sent) : [] }
+  var filling: Bool { app.fill?.owner === self }
+  var unsent: [Int] { pad.valid && !filling ? pad.layout_.unsent(sent) : [] }
   // 처음 쓰는 버전에서는 지금 표시가 키패드와 같다고 보고 시작한다.
   func rememberFirst() { if pad.valid, info.sent == nil { info.sent = pad.layout_.asSent }; changed() }
   func changed() { pad.needsDisplay = true; pad.updateButtons() }
@@ -69,7 +70,7 @@ final class PadWindow: NSObject {
     return true
   }
   @objc func sendAll() {
-    guard NSApp.modalWindow == nil else { return }
+    guard NSApp.modalWindow == nil, !filling else { return }
     app.editor?.finish(save: true)
     let l = pad.layout_, list = unsent
     guard !list.isEmpty else { return }
@@ -109,7 +110,7 @@ final class PadWindow: NSObject {
   @objc func openSettings() { app.editor?.finish(save: true); app.settings.show(self) }
   @objc func removeSelf() { app.remove(self) }
   @objc func edit() { NSWorkspace.shared.open([file], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration()) }
-  @objc func reload() { app.editor?.finish(save: true); pad.load(file); fit(); rememberFirst() }
+  @objc func reload() { app.editor?.finish(save: true); if filling { app.fill?.finish(save: false) }; pad.load(file); fit(); rememberFirst() }
 
   // 편집 모드에서는 아래에 버튼 줄이 생긴다. 위쪽을 기준으로 늘리고, 화면에 맞추느라 올린 만큼은 끝날 때 되돌린다.
   private var lift: CGFloat = 0
@@ -126,6 +127,8 @@ final class PadWindow: NSObject {
       win.level = max(app.level, .floating); win.makeKeyAndOrderFront(nil)
     } else {
       app.editor?.finish(save: true)
+      if filling { app.fill?.finish(save: false) }
+      guard pad.editing else { return }
       pad.editing = false; win.isMovableByWindowBackground = true
       fit(top: true, down: lift); lift = 0
       win.level = app.level; win.orderFrontRegardless()
@@ -175,6 +178,23 @@ final class PadWindow: NSObject {
     setEditing(true)
     guard pad.editing, pad.layout_.visible.contains(i) else { return }
     let e = Editor(self, i, place: prefix + pad.layout_.place(i)); app.editor = e; e.show()
+  }
+  // ---- 키를 차례로 눌러 채우기
+  @objc func startFill() {
+    guard NSApp.modalWindow == nil else { return }
+    app.editor?.finish(save: true); app.fill?.finish(save: false)
+    let was = pad.editing
+    setEditing(true); guard pad.editing else { return }
+    app.settings.window.close()
+    let f = Fill(self, name: prefix, wasEditing: was); app.fill = f; changed(); f.show()
+  }
+  func filled(_ s: FillSession?, old: Layout, keepEditing: Bool) {
+    pad.layout_ = s?.layout ?? old
+    if let s {
+      do { try save(); info.sent = (info.sent ?? [:]).merging(s.sent) { $1 }; info.asked = true } catch { pad.layout_ = old; NSAlert(error: error).runModal() }
+    }
+    changed()
+    if keepEditing { win.makeKeyAndOrderFront(nil) } else { setEditing(false) }
   }
   @objc func promptItem(_ m: NSMenuItem) { prompt(m.tag) }
   func apply(_ i: Int, _ new: Cell, from old: Cell) {

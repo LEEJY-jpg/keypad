@@ -3,6 +3,7 @@ import KeypadCore
 
 // 자체 시험에서 임시 저장소로 바꿔 끼운다.
 var ud = UserDefaults.standard
+var autoOffer = true
 var discard: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
 // 첫 창의 설정 파일. 다른 창의 파일도 같은 폴더에 둔다. KEYPAD_CFG로 다른 설정 파일을 지정할 수 있다(시험용).
 var configURL = ProcessInfo.processInfo.environment["KEYPAD_CFG"].map { URL(fileURLWithPath: $0) }
@@ -14,7 +15,7 @@ final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
 final class App: NSObject, NSApplicationDelegate {
   var quietCombo: String?, quietUntil = Date.distantPast
   func quiet(_ c: String?) { quietCombo = c; quietUntil = Date().addingTimeInterval(0.5) }
-  var editor: Editor?
+  var editor: Editor?, fill: Fill?
   func fail(_ t: String, _ m: String) { let a = NSAlert(); a.alertStyle = .warning; a.messageText = t; a.informativeText = m; a.addButton(withTitle: "확인"); a.runModal() }
 
   // ---- 보낸 뒤 직접 눌러 확인
@@ -50,12 +51,14 @@ final class App: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ n: Notification) {
     let saved = ud.data(forKey: "pads").flatMap { try? JSONDecoder().decode([PadInfo].self, from: $0) } ?? []
     infos = saved.isEmpty ? [PadInfo(file: configURL.lastPathComponent, origin: ud.string(forKey: "origin"))] : saved
-    for i in infos { open(i) }
+    for i in infos { startBlank(i); open(i) }
     refreshTitles()
+    if autoOffer { DispatchQueue.main.async { self.watch() } }
     NSEvent.addLocalMonitorForEvents(matching: .systemDefined) { [self] e in
       guard let c = mediaName(e) else { return e }
       if c == quietCombo, Date() < quietUntil { quiet(c); return e }
       if NSApp.modalWindow != nil { saw(c) }
+      else if let f = fill { f.got(c) }
       else if editor == nil, let p = editingPad, let i = p.pad.index(named: c) { quiet(c); DispatchQueue.main.async { p.prompt(i) } }
       return e
     }
@@ -70,6 +73,7 @@ final class App: NSObject, NSApplicationDelegate {
       }
       if let d = editor, e.window !== settings.window { return d.handle(e) ? nil : e }
       if e.window === settings.window { return settings.handle(e) ? nil : e }
+      if let f = fill { f.handle(e); return nil }
       guard let p = editingPad else { return e }
       if e.isARepeat { return nil }
       if e.keyCode == 53 { p.setEditing(false) } else if let i = p.pad.index(for: e) { quiet(combo(e)); DispatchQueue.main.async { p.prompt(i) } } else { NSSound.beep() }
@@ -94,6 +98,31 @@ final class App: NSObject, NSApplicationDelegate {
   lazy var settings = Settings(self)
   @objc func quit() { NSApp.terminate(nil) }
 
+  // ---- 설정 파일이 없으면 빈 배열로 시작하고, 빈 배열에 키패드가 연결되면 한 번만 눌러서 채울지 묻는다.
+  private var watcher: Timer?
+  func startBlank(_ i: PadInfo) {
+    let f = configURL.deletingLastPathComponent().appendingPathComponent(i.file)
+    guard !FileManager.default.fileExists(atPath: f.path) else { return }
+    try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? write(Layout(keys: [], knobs: []), to: f)
+  }
+  private var waiting: [PadWindow] { pads.filter { $0.pad.valid && $0.info.asked != true && $0.pad.layout_.isBlank } }
+  func watch() {
+    offerFill()
+    if waiting.isEmpty { watcher?.invalidate(); watcher = nil }
+    else if watcher == nil { watcher = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.watch() } }
+  }
+  func offerFill() {
+    guard NSApp.modalWindow == nil, editor == nil, fill == nil, editingPad == nil, let w = waiting.first, connectedPads().count >= pads.count else { return }
+    w.info.asked = true
+    let a = NSAlert(), who = pads.count > 1 ? "'\(w.info.name)' 창이" : "배열 창이"
+    a.messageText = "\(who) 비어 있습니다. 키를 눌러 채울까요?"
+    a.informativeText = "키패드에 저장된 단축키는 읽어 올 수 없습니다. 대신 키를 차례로 한 번씩 누르면 들어온 단축키로 채웁니다. 키패드에 저장된 내용은 바뀌지 않습니다.\n\n나중에 설정 창에서도 할 수 있습니다."
+    a.addButton(withTitle: "눌러서 채우기"); a.addButton(withTitle: "나중에").keyEquivalent = "\u{1b}"
+    NSApp.activate(ignoringOtherApps: true)
+    if a.runModal() == .alertFirstButtonReturn { w.startFill() }
+  }
+
   // ---- 창 추가와 제거
   private func open(_ i: PadInfo) { let w = PadWindow(self, i, above: pads.last); pads.append(w); w.rememberFirst(); w.win.orderFrontRegardless() }
   // 이름은 창이 둘 이상일 때만 보여 준다.
@@ -116,7 +145,7 @@ final class App: NSObject, NSApplicationDelegate {
     guard NSApp.modalWindow == nil else { return }
     var list = infos
     for i in list.indices where list[i].name.isEmpty { list[i].name = list.freeName() }
-    guard let name = askName("키패드 창 추가", "키패드마다 창을 하나씩 둡니다. 새 창은 빈칸으로 시작하니 편집 모드에서 단축키를 적어 주세요. 키패드에 저장된 단축키는 그대로입니다.", list.freeName(), "추가") else { return }
+    guard let name = askName("키패드 창 추가", "키패드마다 창을 하나씩 둡니다. 새 창은 빈칸으로 시작하고, 키를 눌러 채우거나 직접 적을 수 있습니다. 키패드에 저장된 단축키는 그대로입니다.", list.freeName(), "추가") else { return }
     if list.contains(where: { $0.name == name }) { fail("이미 있는 이름입니다", "다른 이름을 적어 주세요. 바뀐 것은 없습니다."); return }
     let folder = configURL.deletingLastPathComponent()
     let file = (2...).lazy.map { "keys-\($0).json" }.first { f in !list.contains { $0.file == f } && !FileManager.default.fileExists(atPath: folder.appendingPathComponent(f).path) }!
@@ -124,6 +153,7 @@ final class App: NSObject, NSApplicationDelegate {
     catch { NSAlert(error: error).runModal(); return }
     let new = PadInfo(file: file, name: name, sent: [:])
     infos = list + [new]; open(new); refreshTitles()
+    if autoOffer { DispatchQueue.main.async { self.watch() } }
   }
 
   func remove(_ w: PadWindow) {

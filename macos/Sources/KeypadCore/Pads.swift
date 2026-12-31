@@ -8,6 +8,7 @@ public struct PadInfo: Codable, Equatable {
   public var origin: String?  // 창 위치
   // 키 번호마다 키패드에 마지막으로 저장한 단축키. 키패드에서 읽어 올 수 없어 앱이 기억한다. 없으면 아직 정하지 않은 것
   public var sent: [Int: String]?
+  public var asked: Bool?     // 빈 배열을 눌러서 채울지 물어봤는지
   public init(file: String, name: String = "", port: UInt32? = nil, origin: String? = nil, sent: [Int: String]? = nil) { self.file = file; self.name = name; self.port = port; self.origin = origin; self.sent = sent }
 }
 

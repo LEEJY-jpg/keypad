@@ -39,6 +39,7 @@ final class Settings: NSObject, NSWindowDelegate {
       [label("창"), which],
       [label("이름"), line(name, button("바꾸기…", #selector(rename)))],
       [label("배열"), line(shape, button("바꾸기…", #selector(editLayout)))],
+      [label("단축키"), button("키를 눌러 채우기…", #selector(fill))],
       [label("노브"), knob],
       [label("USB"), line(usb, portButton)],
       [label("설정 파일"), line(button("파일로 편집", #selector(openFile)), button("다시 불러오기", #selector(reload)))],
@@ -48,7 +49,7 @@ final class Settings: NSObject, NSWindowDelegate {
     for r in 0..<grid.numberOfRows { grid.row(at: r).yPlacement = .center }
     for r in [0, 5] { grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: r, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: r).xPlacement = .leading }
     grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: 4, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: 4).xPlacement = .fill
-    whichRow = grid.row(at: 6); nameRow = grid.row(at: 7); knobRow = grid.row(at: 9)
+    whichRow = grid.row(at: 6); nameRow = grid.row(at: 7); knobRow = grid.row(at: 10)
     let box = NSView(); grid.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(grid)
     NSLayoutConstraint.activate([grid.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 22), grid.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -22),
                                  grid.topAnchor.constraint(equalTo: box.topAnchor, constant: 18), grid.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -18), box.widthAnchor.constraint(greaterThanOrEqualToConstant: 400)])
@@ -109,6 +110,7 @@ final class Settings: NSObject, NSWindowDelegate {
   private func run(_ f: () -> Void) { f(); refresh(); if window.isVisible, app.editingPad == nil { window.makeKey() } }
   @objc private func rename() { run(pad.rename) }
   @objc private func editLayout() { run(pad.editLayout) }
+  @objc private func fill() { pad.startFill() }
   @objc private func resetPort() { run(pad.resetPort) }
   @objc private func openFile() { pad.edit() }
   @objc private func reload() { run(pad.reload) }

@@ -40,6 +40,7 @@ final class Pad: NSView {
   override func mouseDown(with e: NSEvent) {
     guard editing else { return super.mouseDown(with: e) }
     let p = point(e)
+    if let f = owner?.app.fill, f.owner === owner { if let i = index(at: p) { f.go(i) }; return }
     owner?.app.editor?.finish(save: true)
     drag = index(at: p).map { ($0, p, p, false) }
   }
@@ -71,9 +72,10 @@ final class Pad: NSView {
       b.bezelStyle = .rounded; b.controlSize = .small; b.font = .systemFont(ofSize: 11); b.appearance = NSAppearance(named: .darkAqua); addSubview(b)
     }
     let n = editing ? owner!.unsent.count : 0
-    sendButton.title = n == 0 ? "모두 보냄" : stacked ? "보내기 \(n)" : "키패드에 보내기 (\(n))"; sendButton.isEnabled = n > 0
+    let fill = owner!.filling
+    sendButton.title = fill ? (stacked ? "채우는 중" : "키를 눌러 채우는 중") : n == 0 ? "모두 보냄" : stacked ? "보내기 \(n)" : "키패드에 보내기 (\(n))"; sendButton.isEnabled = n > 0
     sendButton.bezelColor = n > 0 ? .systemOrange : nil
-    endButton.title = stacked ? "끝내기" : "편집 끝내기"
+    endButton.isEnabled = !fill; endButton.title = stacked ? "끝내기" : "편집 끝내기"
     sendButton.isHidden = !editing; endButton.isHidden = !editing; needsLayout = true
   }
   override func layout() {
@@ -111,6 +113,13 @@ final class Pad: NSView {
     for i in owner?.unsent ?? [] {
       let r = cellRect(i), dot = NSRect(x: r.maxX - 11, y: r.minY + 4, width: 7, height: 7)
       NSColor.systemOrange.setFill(); NSBezierPath(ovalIn: dot).fill()
+    }
+    if let f = owner?.app.fill, f.owner === owner {
+      for i in f.session.got.keys where i != f.session.current { 
+        let r = cellRect(i), dot = NSRect(x: r.maxX - 14, y: r.minY + 3, width: 11, height: 11)
+        NSColor.systemGreen.setFill(); NSBezierPath(ovalIn: dot).fill(); drawSymbol("checkmark", in: dot, 6.5, .black)
+      }
+      if let i = f.session.current { NSColor(white: 1, alpha: 0.22).setFill(); NSBezierPath(roundedRect: cellRect(i), xRadius: 7, yRadius: 7).fill() }
     }
     guard editing else { return }
     func ring(_ i: Int, _ c: NSColor, _ w: CGFloat) { c.setStroke(); let o = NSBezierPath(roundedRect: cellRect(i).insetBy(dx: w / 2, dy: w / 2), xRadius: 7, yRadius: 7); o.lineWidth = w; o.stroke() }
@@ -172,7 +181,7 @@ final class Pad: NSView {
     }
   }
   override func menu(for e: NSEvent) -> NSMenu? {
-    guard !preview, let w = owner else { return nil }
+    guard !preview, let w = owner, !w.filling else { return nil }
     let m = NSMenu(), d = w.app, unsent = w.unsent.count, at = valid ? index(at: convert(e.locationInWindow, from: nil)) : nil
     func add(_ t: String, _ s: Selector, _ tag: Int = 0, _ on: Bool = false) { let i = m.addItem(withTitle: t, action: s, keyEquivalent: ""); i.target = w.responds(to: s) ? w : d; i.tag = tag; i.state = on ? .on : .off }
     if let i = at { add("\(layout_.place(i)) 고치기…", #selector(PadWindow.promptItem(_:)), i) }

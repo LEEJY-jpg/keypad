@@ -18,7 +18,6 @@ if [ "$LAUNCH" = 1 ]; then pkill -x KeypadOverlay && sleep 1 || true; fi
 mkdir -p "$HOME/Applications" "$(dirname "$CFG")"
 rm -rf "$APP"
 cp -R build/KeypadOverlay.app "$APP"
-[ -e "$CFG" ] || cp ../shared/keys.example.json "$CFG"
 
 if [ "$AUTOSTART" = 1 ]; then
   PLIST="$HOME/Library/LaunchAgents/local.keypad-overlay.plist"

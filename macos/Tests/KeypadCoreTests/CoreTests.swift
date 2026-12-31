@@ -168,4 +168,21 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(CGRect(origin: CGPoint(x: 100, y: 200), size: size).moved(into: v).origin, CGPoint(x: 100, y: 200))
     XCTAssertEqual(CGRect(origin: CGPoint(x: -50, y: 1400), size: size).moved(into: v).origin, CGPoint(x: 0, y: 1273))
   }
+
+  func testUnsentKeys() throws {
+    var l = Layout(keys: [["⌃⌥S", "가"], ["⌘C", "나"], ["", "빈칸"], ["메모", ""]], knobs: [[["볼륨+", ""]]])
+    XCTAssertEqual(l.asSent, [1: "ctrl+alt+s", 2: "cmd+c", 13: "volume_up"])
+    let sent = l.asSent
+    XCTAssertEqual(l.unsent(sent), [])
+    XCTAssertEqual(l.unsent([:]), [0, 1, Layout.knobIndex(0, 0)])
+    l[0].label = "이름만 바꿈"; XCTAssertEqual(l.unsent(sent), [])
+    l.swap(0, 1); XCTAssertEqual(l.unsent(sent), [0, 1]); XCTAssertEqual(l[1].label, "이름만 바꿈")
+    l.swap(0, Layout.knobIndex(0, 0)); XCTAssertEqual(l.unsent(sent), [0, 1, Layout.knobIndex(0, 0)])
+    l[0].shortcut = ""; XCTAssertEqual(l.unsent(sent), [1, Layout.knobIndex(0, 0)])
+    // 1.3.1 이하가 저장한 창 목록도 읽는다.
+    let old = try JSONDecoder().decode([PadInfo].self, from: Data(#"[{"file":"keys.json","name":"","port":7}]"#.utf8))
+    XCTAssertEqual(old, [PadInfo(file: "keys.json", port: 7)]); XCTAssertNil(old[0].sent)
+    let new = [PadInfo(file: "keys.json", sent: sent)]
+    XCTAssertEqual(try JSONDecoder().decode([PadInfo].self, from: JSONEncoder().encode(new)), new)
+  }
 }

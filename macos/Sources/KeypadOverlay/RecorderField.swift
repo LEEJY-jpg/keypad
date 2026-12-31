@@ -2,6 +2,7 @@ import AppKit
 
 // 누른 단축키를 글자로 기록하는 입력 칸
 final class RecorderField: NSTextField {
+  var changed: (() -> Void)?
   // true면 이 칸이 키 입력을 처리한 것
   func record(_ e: NSEvent) -> Bool {
     let plain = e.modifierFlags.intersection([.control, .option, .command]).isEmpty
@@ -10,5 +11,5 @@ final class RecorderField: NSTextField {
     if let c = combo(e) { set(c) } else { NSSound.beep() }
     return true
   }
-  private func set(_ s: String) { stringValue = s; currentEditor()?.string = s; currentEditor()?.selectAll(nil) }
+  private func set(_ s: String) { stringValue = s; currentEditor()?.string = s; currentEditor()?.selectAll(nil); changed?() }
 }

@@ -31,19 +31,65 @@ final class PadWindow: NSObject {
       if let s = NSScreen.screens.map(\.visibleFrame).filter({ $0.intersects(r) }).max(by: { $0.intersection(r).area < $1.intersection(r).area }) { win.setFrameOrigin(r.moved(into: s).origin) }
     }
     moved = NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: win, queue: .main) { [weak self] _ in
-      guard let self, self.app.pads.contains(where: { $0 === self }) else { return }
+      guard let self, !self.pad.editing, self.app.pads.contains(where: { $0 === self }) else { return }
       self.info.origin = NSStringFromPoint(self.win.frame.origin)
     }
   }
   func close() { if let m = moved { NotificationCenter.default.removeObserver(m) }; win.close() }
 
-  // 이 창의 키패드에 보낸다. 어느 키패드인지 확실하지 않으면 먼저 묻고, 취소하면 false를 돌려준다.
-  private func send(_ ps: [[UInt8]]) throws -> Bool {
+  // ---- 키패드에 저장한 값
+  private var sent: [Int: String] { app.pads.firstIndex { $0 === self }.flatMap { app.infos[$0].sent } ?? [:] }
+  var unsent: [Int] { pad.valid ? pad.layout_.unsent(sent) : [] }
+  // 처음 쓰는 버전에서는 지금 표시가 키패드와 같다고 보고 시작한다.
+  func rememberFirst() { if pad.valid, info.sent == nil { info.sent = pad.layout_.asSent }; changed() }
+  func changed() { pad.needsDisplay = true; pad.updateButtons() }
+  func status(_ i: Int) -> (String, Bool) {
+    let l = pad.layout_, was = sent[l.deviceID(i)].map { Shortcut(neutral: $0)?.display ?? $0 }
+    guard let now = l.neutral(i) else {
+      if !l[i].shortcut.isEmpty { return ("키패드에 저장할 수 없는 단축키입니다", true) }
+      return (was.map { "키패드에는 \($0)이(가) 그대로 남아 있습니다" } ?? "단축키가 없습니다", false)
+    }
+    if now == sent[l.deviceID(i)] { return ("키패드에 저장된 값과 같습니다", false) }
+    return (was.map { "아직 보내지 않음 · 키패드에는 \($0)" } ?? "아직 키패드에 보내지 않았습니다", true)
+  }
+
+  // 이 창의 키패드에 칸마다 하나씩 보내고 기록한다. 어느 키패드인지 확실하지 않으면 먼저 묻고, 취소하면 false를 돌려준다.
+  private func send(_ list: [(id: Int, shortcut: String)]) throws -> Bool {
     let now = connectedPads()
     if now.isEmpty { throw PadError("키패드가 연결되어 있지 않습니다. USB 케이블을 확인해 주세요.") }
     guard let port = app.infos.knownPort(index, connected: now) ?? choosePort() else { return false }
-    try sendToPad(ps, port)
+    defer { changed() }
+    for x in list {
+      guard let ps = packets(id: x.id, shortcut: x.shortcut) else { throw PadError("\(x.shortcut)은(는) 키패드에 저장할 수 없습니다.") }
+      // 도중에 실패하면 이 칸에 무엇이 남았는지 알 수 없다.
+      info.sent?[x.id] = nil
+      try sendToPad(ps, port)
+      info.sent?[x.id] = Shortcut(display: x.shortcut)?.neutral
+    }
     return true
+  }
+  @objc func sendAll() {
+    guard NSApp.modalWindow == nil else { return }
+    app.editor?.finish(save: true)
+    let l = pad.layout_, list = unsent
+    guard !list.isEmpty else { return }
+    NSApp.activate(ignoringOtherApps: true)
+    do { guard try send(list.map { (l.deviceID($0), l[$0].shortcut) }) else { return } }
+    catch {
+      let left = unsent.count, done = list.count - left
+      app.fail("키패드에 저장하지 못했습니다", error.localizedDescription + (done > 0 ? "\n\(done)개는 저장했고 \(left)개가 남았습니다." : "") + "\n남은 키는 점으로 표시되어 있습니다. 연결을 확인하고 다시 보내 주세요."); return
+    }
+    app.verify(list.map { (prefix + l.place($0), l[$0].shortcut) })
+    if pad.editing { win.makeKeyAndOrderFront(nil) }
+  }
+  @objc func markSame() {
+    guard NSApp.modalWindow == nil else { return }
+    app.editor?.finish(save: true)
+    let a = NSAlert(); a.messageText = "지금 표시가 키패드와 이미 같나요?"
+    a.informativeText = "키를 직접 눌러 확인했을 때만 고르세요. 점 \(unsent.count)개를 지우고, 키패드에는 아무것도 보내지 않습니다."
+    a.addButton(withTitle: "이미 같습니다"); a.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
+    NSApp.activate(ignoringOtherApps: true)
+    if a.runModal() == .alertFirstButtonReturn { info.sent = (info.sent ?? [:]).merging(pad.layout_.asSent) { $1 }; changed() }
   }
   private func choosePort() -> UInt32? {
     let me = index, infos = app.infos
@@ -62,24 +108,35 @@ final class PadWindow: NSObject {
   }
   @objc func removeSelf() { app.remove(self) }
   @objc func edit() { NSWorkspace.shared.open([file], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration()) }
-  @objc func reload() { pad.load(file); fit() }
+  @objc func reload() { app.editor?.finish(save: true); pad.load(file); fit(); rememberFirst() }
 
+  // 편집 모드에서는 아래에 버튼 줄이 생긴다. 위쪽을 기준으로 늘리고, 화면에 맞추느라 올린 만큼은 끝날 때 되돌린다.
+  private var lift: CGFloat = 0
   func setEditing(_ on: Bool) {
+    guard on != pad.editing else { return }
     if on {
       app.editingPad?.setEditing(false)
       reload()
       guard pad.valid else { NSSound.beep(); return }
-      NSApp.activate(ignoringOtherApps: true); win.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      pad.editing = true; win.isMovableByWindowBackground = false
+      let want = win.frame.maxY - pad.base.height * CGFloat(app.scale) / 100
+      fit(top: true); lift = win.frame.minY - want
+      win.level = max(app.level, .floating); win.makeKeyAndOrderFront(nil)
+    } else {
+      app.editor?.finish(save: true)
+      pad.editing = false; win.isMovableByWindowBackground = true
+      fit(top: true, down: lift); lift = 0
+      win.level = app.level; win.orderFrontRegardless()
     }
-    pad.editing = on; win.isMovableByWindowBackground = !on
   }
   @objc func toggleEdit() { setEditing(!pad.editing) }
   func save() throws { try app.write(pad.layout_, to: file) }
   // 배열이나 크기에 맞춰 창 크기를 바꾼다. 오른쪽 아래를 기준으로 하고 화면 밖으로 나가지 않게 한다.
-  func fit() {
+  func fit(top: Bool = false, down: CGFloat = 0) {
     let f = CGFloat(app.scale) / 100, o = win.frame, w = pad.base.width * f, h = pad.base.height * f
     guard abs(o.width - w) > 0.5 || abs(o.height - h) > 0.5 else { return }
-    var r = NSRect(x: o.maxX - w, y: o.minY, width: w, height: h)
+    var r = NSRect(x: o.maxX - w, y: top ? o.maxY - h - down : o.minY, width: w, height: h)
     if let v = (win.screen ?? NSScreen.main)?.visibleFrame { r = r.moved(into: v) }
     win.setFrame(r, display: true); pad.needsDisplay = true
   }
@@ -91,7 +148,7 @@ final class PadWindow: NSObject {
     if let g = LayoutDialog(before).run() {
       pad.layout_.grid = g
       do { try save() } catch { pad.layout_ = before; NSAlert(error: error).runModal() }
-      fit(); pad.needsDisplay = true
+      fit(); changed()
     }
     if pad.editing { win.makeKeyAndOrderFront(nil) }
   }
@@ -105,26 +162,29 @@ final class PadWindow: NSObject {
     a.informativeText = "키패드에 저장된 이 노브의 동작 세 개를 바꿉니다.\n왼쪽으로 돌리기: 확대\n누르기: 원래 크기\n오른쪽으로 돌리기: 축소\n다른 키는 그대로입니다."
     a.addButton(withTitle: "되돌리기"); a.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
     guard a.runModal() == .alertFirstButtonReturn else { return }
-    do { guard try send((0..<3).flatMap { packets(id: Layout.knobIndex(n, $0) + 1, shortcut: zoomKnob[$0].shortcut)! }) else { return } }
+    do { guard try send((0..<3).map { (Layout.knobIndex(n, $0) + 1, zoomKnob[$0].shortcut) }) else { return } }
     catch { app.fail("노브를 되돌리지 못했습니다", error.localizedDescription + "\n일부만 바뀌었을 수 있으니 연결을 확인하고 다시 시도해 주세요. 창의 표시는 바꾸지 않았습니다."); return }
-    for k in 0..<3 { pad.layout_[Layout.knobIndex(n, k)] = zoomKnob[k] }; pad.needsDisplay = true
+    for k in 0..<3 { pad.layout_[Layout.knobIndex(n, k)] = zoomKnob[k] }; changed()
     do { try save() } catch { NSAlert(error: error).runModal(); return }
     let b = NSAlert(); b.messageText = "노브에 확대/축소를 다시 저장했습니다"; b.informativeText = "노브를 돌리고 눌러서 잘 되는지 확인해 주세요."; b.addButton(withTitle: "확인"); b.runModal()
   }
+  // 칸 하나의 편집창을 연다.
   func prompt(_ i: Int) {
     guard NSApp.modalWindow == nil else { return }
-    let place = prefix + pad.layout_.place(i), d = EditDialog(place: place, pad.layout_[i], isKey: i < Grid.maxKeys)
-    if let new = d.run() {
-      let before = pad.layout_, wrote = d.writesToPad
-      if wrote {
-        guard let ps = packets(id: pad.layout_.deviceID(i), shortcut: new.shortcut) else { app.fail("키패드에 저장할 수 없는 단축키입니다", "단축키 칸을 선택하고 원하는 키를 직접 누르거나, 미디어 키를 메뉴에서 골라 주세요. 바뀐 것은 없습니다."); return }
-        do { guard try send(ps) else { return } } catch { app.fail("키패드에 저장하지 못했습니다", error.localizedDescription + "\n창의 표시는 바꾸지 않았습니다."); return }
-      }
-      pad.layout_[i] = new
-      do { try save() } catch { pad.layout_ = before; NSAlert(error: error).runModal() }
-      pad.needsDisplay = true
-      if wrote { app.verify(new.shortcut, place) }
-    }
-    if pad.editing { win.makeKeyAndOrderFront(nil) }
+    app.editor?.finish(save: true)
+    setEditing(true)
+    guard pad.editing, pad.layout_.visible.contains(i) else { return }
+    let e = Editor(self, i, place: prefix + pad.layout_.place(i)); app.editor = e; e.show()
+  }
+  @objc func promptItem(_ m: NSMenuItem) { prompt(m.tag) }
+  func apply(_ i: Int, _ new: Cell, from old: Cell) {
+    pad.layout_[i] = new
+    if new != old { do { try save() } catch { pad.layout_[i] = old; NSAlert(error: error).runModal() } }
+    changed()
+  }
+  func swap(_ a: Int, _ b: Int) {
+    pad.layout_.swap(a, b)
+    do { try save() } catch { pad.layout_.swap(a, b); NSAlert(error: error).runModal() }
+    changed()
   }
 }

@@ -137,3 +137,7 @@ macos/scripts/test.sh    # 테스트
 ## 출처
 
 통신 규칙은 [ch57x-keyboard-tool](https://github.com/kriomant/ch57x-keyboard-tool)(MIT 또는 Apache-2.0)을 참고했습니다. 앱 코드는 따로 작성했습니다.
+
+## 라이선스
+
+[MIT](LICENSE)

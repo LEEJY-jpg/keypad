@@ -24,10 +24,11 @@ final class PadWindow: NSObject {
     win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = true
     win.isMovableByWindowBackground = true; win.contentView = pad
-    win.alphaValue = CGFloat(app.opacity) / 100
+    pad.backAlpha = CGFloat(app.opacity) / 100
     if let s = info.origin {
       let r = NSRect(origin: NSPointFromString(s), size: sz)
-      if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(r) }) { win.setFrameOrigin(r.origin) }
+      // 새 버전에서 창이 커졌거나 화면이 바뀌었어도 화면 안에 다 보이게 한다.
+      if let s = NSScreen.screens.map(\.visibleFrame).filter({ $0.intersects(r) }).max(by: { $0.intersection(r).area < $1.intersection(r).area }) { win.setFrameOrigin(r.moved(into: s).origin) }
     }
     moved = NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: win, queue: .main) { [weak self] _ in
       guard let self, self.app.pads.contains(where: { $0 === self }) else { return }
@@ -73,22 +74,13 @@ final class PadWindow: NSObject {
     pad.editing = on; win.isMovableByWindowBackground = !on
   }
   @objc func toggleEdit() { setEditing(!pad.editing) }
-  var pickLabel: RecorderField?, pickNote: NSTextField?, pickOld = ""
-  @objc func pickMedia(_ p: NSPopUpButton) {
-    guard let v = p.selectedItem?.representedObject as? [String] else { return }
-    pickLabel?.abortEditing(); pickLabel?.stringValue = v[0]
-    // 설명을 아직 고치지 않았으면 새 기능 이름으로 채움
-    if let n = pickNote, n.stringValue == pickOld { n.abortEditing(); n.stringValue = v[1]; pickOld = n.stringValue }
-  }
   func save() throws { try app.write(pad.layout_, to: file) }
   // 배열이나 크기에 맞춰 창 크기를 바꾼다. 오른쪽 아래를 기준으로 하고 화면 밖으로 나가지 않게 한다.
   func fit() {
     let f = CGFloat(app.scale) / 100, o = win.frame, w = pad.base.width * f, h = pad.base.height * f
     guard abs(o.width - w) > 0.5 || abs(o.height - h) > 0.5 else { return }
     var r = NSRect(x: o.maxX - w, y: o.minY, width: w, height: h)
-    if let v = (win.screen ?? NSScreen.main)?.visibleFrame {
-      r.origin.x = max(v.minX, min(r.minX, v.maxX - w)); r.origin.y = max(v.minY, min(r.minY, v.maxY - h))
-    }
+    if let v = (win.screen ?? NSScreen.main)?.visibleFrame { r = r.moved(into: v) }
     win.setFrame(r, display: true); pad.needsDisplay = true
   }
   @objc func editLayout() {
@@ -113,7 +105,7 @@ final class PadWindow: NSObject {
     a.informativeText = "키패드에 저장된 이 노브의 동작 세 개를 바꿉니다.\n왼쪽으로 돌리기: 확대\n누르기: 원래 크기\n오른쪽으로 돌리기: 축소\n다른 키는 그대로입니다."
     a.addButton(withTitle: "되돌리기"); a.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
     guard a.runModal() == .alertFirstButtonReturn else { return }
-    do { guard try send((0..<3).flatMap { packets(id: Layout.knobIndex(n, $0) + 1, shortcut: zoomKnob[$0][0])! }) else { return } }
+    do { guard try send((0..<3).flatMap { packets(id: Layout.knobIndex(n, $0) + 1, shortcut: zoomKnob[$0].shortcut)! }) else { return } }
     catch { app.fail("노브를 되돌리지 못했습니다", error.localizedDescription + "\n일부만 바뀌었을 수 있으니 연결을 확인하고 다시 시도해 주세요. 창의 표시는 바꾸지 않았습니다."); return }
     for k in 0..<3 { pad.layout_[Layout.knobIndex(n, k)] = zoomKnob[k] }; pad.needsDisplay = true
     do { try save() } catch { NSAlert(error: error).runModal(); return }
@@ -121,38 +113,17 @@ final class PadWindow: NSObject {
   }
   func prompt(_ i: Int) {
     guard NSApp.modalWindow == nil else { return }
-    let isKey = i < Grid.maxKeys, old = pad.layout_[i], place = prefix + pad.layout_.place(i)
-    let a = NSAlert(); a.messageText = place + " 수정"
-    a.informativeText = "단축키 칸을 선택하고 키를 누르면 입력됩니다. 아래를 체크하지 않으면 창의 표시만 바뀝니다."
-    a.addButton(withTitle: "저장"); a.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
-    let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 124))
-    let write = NSButton(checkboxWithTitle: "키패드에도 저장 (실제 단축키 변경)", target: nil, action: nil)
-    write.frame = NSRect(x: 0, y: 0, width: 260, height: 20); box.addSubview(write)
-    let label = RecorderField(string: old[0]), note = NSTextField(string: old[1])
-    for (n, t, y) in [("설명", note, 94), ("단축키", label, 62)] as [(String, NSTextField, CGFloat)] {
-      let l = NSTextField(labelWithString: n); l.frame = NSRect(x: 0, y: y + 3, width: 50, height: 18)
-      t.frame = NSRect(x: 54, y: y, width: 206, height: 24); box.addSubview(l); box.addSubview(t)
-    }
-    let pop = NSPopUpButton(frame: NSRect(x: 51, y: 28, width: 212, height: 26), pullsDown: true)
-    pop.addItem(withTitle: "볼륨·미디어·확대/축소 고르기")
-    for m in mediaTable { pop.addItem(withTitle: m.title); pop.lastItem!.representedObject = [m.symbol, m.title] }
-    pop.menu!.addItem(.separator())
-    for (t, z) in zip(["확대", "원래 크기", "축소"], zoomKnob) { pop.addItem(withTitle: t); pop.lastItem!.representedObject = [z[0], isKey ? t : z[1]] }
-    pop.target = self; pop.action = #selector(pickMedia(_:)); box.addSubview(pop)
-    pickLabel = label; pickNote = note; pickOld = note.stringValue
-    label.placeholderString = "여기서 단축키를 누르세요"
-    a.accessoryView = box; a.window.initialFirstResponder = note
-    NSApp.activate(ignoringOtherApps: true)
-    if a.runModal() == .alertFirstButtonReturn {
-      let before = pad.layout_, wrote = write.state == .on
+    let place = prefix + pad.layout_.place(i), d = EditDialog(place: place, pad.layout_[i], isKey: i < Grid.maxKeys)
+    if let new = d.run() {
+      let before = pad.layout_, wrote = d.writesToPad
       if wrote {
-        guard let ps = packets(id: pad.layout_.deviceID(i), shortcut: label.stringValue) else { app.fail("키패드에 저장할 수 없는 단축키입니다", "단축키 칸을 선택하고 원하는 키를 직접 누르거나, 미디어 키를 메뉴에서 골라 주세요. 바뀐 것은 없습니다."); return }
+        guard let ps = packets(id: pad.layout_.deviceID(i), shortcut: new.shortcut) else { app.fail("키패드에 저장할 수 없는 단축키입니다", "단축키 칸을 선택하고 원하는 키를 직접 누르거나, 미디어 키를 메뉴에서 골라 주세요. 바뀐 것은 없습니다."); return }
         do { guard try send(ps) else { return } } catch { app.fail("키패드에 저장하지 못했습니다", error.localizedDescription + "\n창의 표시는 바꾸지 않았습니다."); return }
       }
-      pad.layout_[i] = [label.stringValue, note.stringValue]
+      pad.layout_[i] = new
       do { try save() } catch { pad.layout_ = before; NSAlert(error: error).runModal() }
       pad.needsDisplay = true
-      if wrote { app.verify(label.stringValue, place) }
+      if wrote { app.verify(new.shortcut, place) }
     }
     if pad.editing { win.makeKeyAndOrderFront(nil) }
   }

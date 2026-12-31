@@ -84,7 +84,7 @@ final class CoreTests: XCTestCase {
 
   // 가능한 모든 배열에서 칸이 창 안에 있고 서로 겹치지 않아야 한다.
   func testGeometryOfEveryGrid() {
-    XCTAssertEqual(Geometry(Grid()).size, CGSize(width: 268, height: 104))
+    XCTAssertEqual(Geometry(Grid()).size, CGSize(width: 342, height: 137))
     var sides: [[KnobSide]] = [[]], all: [[KnobSide]] = [[]]
     for _ in 0..<Grid.maxKnobs { sides = sides.flatMap { s in KnobSide.allCases.map { s + [$0] } }; all += sides }
     var checked = 0
@@ -93,7 +93,7 @@ final class CoreTests: XCTestCase {
       let inside = CGRect(origin: .zero, size: g.size).insetBy(dx: 7.99, dy: 7.99)
       var ok = g.keys.count == c * r && g.panels.count == k.count && frames.allSatisfy(inside.contains)
       for i in frames.indices { for j in frames.indices where j > i { let x = frames[i].intersection(frames[j]); if !x.isNull && x.width > 0.01 && x.height > 0.01 { ok = false } } }
-      for (p, a) in zip(g.panels, g.actions) { ok = ok && a.count == 3 && a.allSatisfy { p.insetBy(dx: -0.01, dy: -0.01).contains($0) && $0.height >= 15 && $0.width >= 45 } }
+      for (p, a) in zip(g.panels, g.actions) { ok = ok && a.count == 3 && a.allSatisfy { p.insetBy(dx: -0.01, dy: -0.01).contains($0) && $0.height >= 15 && $0.width >= 40 } }
       XCTAssertTrue(ok, "\(c)x\(r) \(k)"); checked += 1
     } } }
     XCTAssertGreaterThan(checked, 1000)
@@ -102,7 +102,7 @@ final class CoreTests: XCTestCase {
   func testExampleSettings() throws {
     let l = try JSONDecoder().decode(Layout.self, from: Data(contentsOf: shared.appendingPathComponent("keys.example.json")))
     XCTAssertEqual(l.visible.count, 9)
-    for i in l.visible { XCTAssertNotNil(packets(id: l.deviceID(i), shortcut: l[i][0]), l[i][0]) }
+    for i in l.visible { XCTAssertNotNil(packets(id: l.deviceID(i), shortcut: l[i].shortcut), l[i].shortcut) }
   }
 
   // 여러 키패드 중 어디에 저장할지. 확실하지 않으면 nil이어야 한다.
@@ -124,5 +124,48 @@ final class CoreTests: XCTestCase {
 
     XCTAssertEqual([a, USBPad(entry: 3, port: 20)].added(since: [a, b]).map(\.port), [20])
     XCTAssertTrue([a].added(since: [a, b]).isEmpty)
+  }
+
+  func testIconTableMatchesShared() throws {
+    let j = try XCTUnwrap(json("icons.json")["icons"] as? [[String: Any]])
+    XCTAssertEqual(j.count, iconTable.count)
+    for (a, b) in zip(j, iconTable) {
+      XCTAssertEqual([a["name"], a["category"], a["title"]] as? [String], [b.name, b.category, b.title]); XCTAssertEqual(a["keywords"] as? [String], b.keywords)
+    }
+    XCTAssertEqual(Set(iconTable.map(\.name)).count, iconTable.count)
+    for d in iconTable { XCTAssertEqual(Icon.of(Cell("", d.keywords[0])), .symbol(d), d.name) }
+  }
+
+  func testIconSuggestion() {
+    func name(_ c: Cell) -> String? { switch Icon.of(c) { case .symbol(let d): return d.name; case .text(let s): return "글자 " + s; case nil: return nil } }
+    for (label, want) in [("SVN 동기화", "sync"), ("SVN 업뎃", "update"), ("SVN 커밋", "commit"), ("리소스 열기", "open"), ("Git Pull", "pull"), ("주석", "comment"),
+                          ("↺ 확대", "zoom_in"), ("● 원래대로", "zoom_reset"), ("실행 취소", "undo"), ("볼륨 올리기", "volume_up"), ("PULL", "pull"),
+                          ("shortcut", nil), ("회의록", "camera"), ("메모", nil), ("", nil)] as [(String, String?)] { XCTAssertEqual(name(Cell("⌃A", label)), want, label) }
+    XCTAssertEqual(name(Cell("볼륨-", "")), "volume_down")
+    XCTAssertEqual(name(Cell("볼륨-", "조용하게")), "volume_down")
+    XCTAssertEqual(name(Cell("", "커밋", icon: "save")), "save")
+    XCTAssertNil(name(Cell("", "커밋", icon: "none")))
+    XCTAssertEqual(name(Cell("", "커밋", icon: "text:ABCD")), "글자 ABC")
+    XCTAssertEqual(name(Cell("", "커밋", icon: "text:👨‍👩‍👧")), "글자 👨‍👩‍👧")
+    XCTAssertEqual(name(Cell("", "커밋", icon: "모르는이름")), "commit")
+    XCTAssertEqual(Icon.search("COPY").map(\.name), ["copy"])
+  }
+
+  func testKeyColors() throws {
+    var l = Layout(keys: [["", "SVN 동기화"], ["", "SVN 업뎃"], ["", "svn 커밋"], ["", "리소스 열기"], ["", "Git Pull"], ["", "주석"]], knobs: [])
+    XCTAssertEqual(l.keyColors, [.teal, .teal, .teal, nil, nil, nil])
+    l[4].color = "teal"; l[2].color = "none"
+    XCTAssertEqual(l.keyColors, [.purple, .purple, nil, nil, .teal, nil])
+    l[4].icon = "text:G"
+    let data = try JSONEncoder().encode(l)
+    XCTAssertEqual(try JSONDecoder().decode(Layout.self, from: data), l)
+    XCTAssertEqual(String(decoding: data, as: UTF8.self).components(separatedBy: "\"icon\"").count, 2)
+  }
+
+  func testWindowStaysOnScreen() {
+    let v = CGRect(x: 0, y: 0, width: 2560, height: 1410), size = CGSize(width: 342, height: 137)
+    XCTAssertEqual(CGRect(origin: CGPoint(x: 2263, y: 51), size: size).moved(into: v).origin, CGPoint(x: 2218, y: 51))
+    XCTAssertEqual(CGRect(origin: CGPoint(x: 100, y: 200), size: size).moved(into: v).origin, CGPoint(x: 100, y: 200))
+    XCTAssertEqual(CGRect(origin: CGPoint(x: -50, y: 1400), size: size).moved(into: v).origin, CGPoint(x: 0, y: 1273))
   }
 }

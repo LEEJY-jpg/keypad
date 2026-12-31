@@ -7,6 +7,8 @@ final class Pad: NSView {
   var valid = true
   var preview = false  // 배열 설정창의 미리보기
   weak var owner: PadWindow?
+  // 불투명도는 배경에만 적용해서 글자는 또렷하게 둔다.
+  var backAlpha: CGFloat = 1 { didSet { needsDisplay = true } }
   var title = "" { didSet { needsDisplay = true } }  // 비어 있지 않으면 위에 이름 줄을 둔다.
   private var header: CGFloat { title.isEmpty ? 0 : 15 }
   var geo: Geometry { Geometry(layout_.grid) }
@@ -21,7 +23,7 @@ final class Pad: NSView {
   func index(for e: NSEvent) -> Int? { combo(e).flatMap { index(named: $0) } }
   func index(named c: String) -> Int? {
     let plain = { (s: String) in s.replacingOccurrences(of: " ", with: "") }
-    return layout_.visible.first { plain(layout_[$0][0]) == plain(c) }
+    return layout_.visible.first { plain(layout_[$0].shortcut) == plain(c) }
   }
   override func mouseDown(with e: NSEvent) {
     guard editing else { return super.mouseDown(with: e) }
@@ -36,37 +38,66 @@ final class Pad: NSView {
     catch { valid = false; layout_ = Layout(keys: [["오류", url.lastPathComponent]], knobs: [[["", "형식 확인"]]]) }
     needsDisplay = true
   }
-  func text(_ s: String, _ r: NSRect, _ size: CGFloat, _ w: NSFont.Weight, _ c: NSColor) {
-    let p = NSMutableParagraphStyle(); p.alignment = .center; p.lineBreakMode = .byTruncatingTail
-    let a = NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: size, weight: w), .foregroundColor: c, .paragraphStyle: p])
-    let h = a.size().height
-    a.draw(with: NSRect(x: r.minX, y: r.midY - h/2, width: r.width, height: h), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-  }
   override func draw(_ d: NSRect) {
     let g = geo, base = self.base
     let t = NSAffineTransform(); t.scale(by: bounds.width / base.width); t.concat()
-    NSColor(white: 0.13, alpha: 0.94).setFill()
-    NSBezierPath(roundedRect: NSRect(origin: .zero, size: base), xRadius: 12, yRadius: 12).fill()
+    NSColor(white: 0.12, alpha: 0.94 * backAlpha).setFill()
+    NSBezierPath(roundedRect: NSRect(origin: .zero, size: base), xRadius: 14, yRadius: 14).fill()
     if editing {
       NSColor.systemOrange.setStroke()
-      let o = NSBezierPath(roundedRect: NSRect(origin: .zero, size: base).insetBy(dx: 2, dy: 2), xRadius: 10, yRadius: 10); o.lineWidth = 3; o.stroke()
+      let o = NSBezierPath(roundedRect: NSRect(origin: .zero, size: base).insetBy(dx: 2, dy: 2), xRadius: 12, yRadius: 12); o.lineWidth = 3; o.stroke()
     }
     if header > 0 {
-      text(title, NSRect(x: 10, y: 4, width: base.width - 20, height: header), 10.5, .medium, NSColor(white: 0.85, alpha: 1))
+      drawText(title, NSRect(x: 10, y: 4, width: base.width - 20, height: header), 10.5, .medium, NSColor(white: 0.85, alpha: 1), min: 9)
       let down = NSAffineTransform(); down.translateX(by: 0, yBy: header); down.concat()
     }
-    let ink = NSColor(white: 0.12, alpha: 1), sub = NSColor(white: 0.36, alpha: 1)
-    for (r, k) in zip(g.keys, layout_.keys) {
-      NSColor(white: 0.96, alpha: 1).setFill(); NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6).fill()
-      let note = k[1]
-      text(k[0], note.isEmpty ? r : NSRect(x: r.minX, y: r.minY + 4, width: r.width, height: 20), 15, .semibold, ink)
-      if !note.isEmpty { text(note, NSRect(x: r.minX + 2, y: r.minY + 24, width: r.width - 4, height: 14), 9.5, .regular, sub) }
+    for ((r, c), color) in zip(zip(g.keys, layout_.keys), layout_.keyColors) { drawKey(r, c, color) }
+    for (n, p) in g.panels.enumerated() { drawKnob(p, g.actions[n], layout_.knobs[n]) }
+  }
+
+  private let sub = NSColor(white: 0.8, alpha: 1)
+
+  // 아이콘, 설명, 단축키를 있는 것만 가운데에 쌓는다.
+  private func drawKey(_ r: NSRect, _ c: Cell, _ color: CellColor?) {
+    (color?.color ?? NSColor(white: 0.23, alpha: 1)).withAlphaComponent(backAlpha).setFill()
+    NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
+    let icon = Icon.of(c), name = c.label.isEmpty ? c.shortcut : c.label, combo = c.label.isEmpty ? "" : c.shortcut
+    if name.isEmpty && icon == nil {
+      if editing { drawSymbol("plus", in: r, 14, NSColor(white: 0.6, alpha: 1)) }
+      return
     }
-    for (n, k) in g.panels.enumerated() {
-      NSColor(white: 0.27, alpha: 1).setFill(); NSBezierPath(roundedRect: k, xRadius: 6, yRadius: 6).fill()
-      for (r, s) in zip(g.actions[n], layout_.knobs[n]) {
-        text(s[1].isEmpty ? s[0] : s[1], r, min(11.5, r.height * 0.72, r.width / 5.6), .medium, .white)
+    let iconH: CGFloat = icon == nil ? 0 : 21, nameH: CGFloat = icon == nil ? 19 : 16, comboH: CGFloat = combo.isEmpty ? 0 : 13
+    var y = r.midY - (iconH + nameH + comboH) / 2
+    let line = { (h: CGFloat) -> NSRect in defer { y += h }; return NSRect(x: r.minX + 3, y: y, width: r.width - 6, height: h) }
+    icon?.draw(in: line(iconH).insetBy(dx: 0, dy: 1), 15, .white)
+    drawText(name, line(nameH), icon == nil ? 14 : 12, .semibold, .white, min: 8.5)
+    drawText(combo, line(comboH), 10, .regular, sub, min: 8)
+  }
+
+  private func drawKnob(_ p: NSRect, _ at: [NSRect], _ cells: [Cell]) {
+    NSColor(white: 0.18, alpha: backAlpha).setFill(); NSBezierPath(roundedRect: p, xRadius: 8, yRadius: 8).fill()
+    // 예전 설정의 "↺ 확대"에서 앞의 기호는 그림과 겹치므로 뺀다.
+    let names = cells.map { c in c.label.isEmpty ? c.shortcut : String(c.label.drop { "↺●↻ ".contains($0) }) }
+    let turn = ["arrow.counterclockwise", "circle.fill", "arrow.clockwise"], style = Geometry.style(p)
+    func picture(_ i: Int, _ r: NSRect, _ size: CGFloat) {
+      if let x = Icon.of(cells[i]) { x.draw(in: r, size, .white) } else if i != 1 { drawSymbol(turn[i], in: r, size, sub) }
+    }
+    func dial(_ r: NSRect) {
+      let o = NSBezierPath(ovalIn: r); NSColor(white: 0.27, alpha: backAlpha).setFill(); o.fill()
+      NSColor(white: 0.6, alpha: 1).setStroke(); o.lineWidth = 1.5; o.stroke()
+    }
+    if style == .rows {
+      for (i, r) in at.enumerated() {
+        drawSymbol(turn[i], in: NSRect(x: r.minX + 5, y: r.minY, width: 12, height: r.height), i == 1 ? 5 : 8.5, sub)
+        drawText(names[i], NSRect(x: r.minX + 20, y: r.minY, width: r.width - 22, height: r.height), min(11, r.height * 0.7), .medium, .white, min: 8, align: .left)
       }
+      return
+    }
+    for (i, r) in at.enumerated() {
+      let big = style == .dial && i == 1, h: CGFloat = big ? 14 : 13, top = NSRect(x: r.minX, y: r.minY + 2, width: r.width, height: r.height - h - 4)
+      if i == 1 { let d = min(top.height, top.width) - 2, c = NSRect(x: top.midX - d / 2, y: top.midY - d / 2, width: d, height: d); dial(c); picture(i, c.insetBy(dx: d * 0.2, dy: d * 0.2), big ? 19 : 12) }
+      else { picture(i, top, 13) }
+      drawText(names[i], NSRect(x: r.minX + 1, y: r.maxY - h - 1, width: r.width - 2, height: h), big ? 10.5 : 10, .medium, .white, min: 7.5)
     }
   }
   override func menu(for e: NSEvent) -> NSMenu? {

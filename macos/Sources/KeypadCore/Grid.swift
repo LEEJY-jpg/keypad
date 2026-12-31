@@ -37,16 +37,21 @@ public struct Geometry {
   public private(set) var panels: [CGRect] = []    // 노브마다 하나
   public private(set) var actions: [[CGRect]] = [] // 노브마다 왼쪽, 누르기, 오른쪽
 
+  // 노브 칸의 모양. dial: 위에 노브, 아래에 좌우 / columns: 가로로 셋 / rows: 세로로 셋
+  public enum PanelStyle { case dial, columns, rows }
+  public static func style(_ p: CGRect) -> PanelStyle { p.width >= 150 ? .columns : p.height >= 104 ? .dial : .rows }
+
   public init(_ g: Grid) {
-    let margin: CGFloat = 8, gap: CGFloat = 6, sideWidth: CGFloat = 70, minHeight: CGFloat = 60, between: CGFloat = 4
-    let gridW = CGFloat(g.columns) * 60 - 4, gridH = CGFloat(g.rows) * 46 - 4
+    let margin: CGFloat = 8, gap: CGFloat = 6, sideWidth: CGFloat = 88, minHeight: CGFloat = 60, between: CGFloat = 4
+    let key = CGSize(width: 74, height: 58), pitchX = key.width + 5, pitchY = key.height + 5
+    let gridW = CGFloat(g.columns) * pitchX - 5, gridH = CGFloat(g.rows) * pitchY - 5
     let on = { (s: KnobSide) in g.knobs.indices.filter { g.knobs[$0] == s } }
     let span = { (n: Int, each: CGFloat) -> CGFloat in n == 0 ? 0 : CGFloat(n) * (each + between) - between }
     let centerW = max(gridW, span(on(.top).count, sideWidth), span(on(.bottom).count, sideWidth))
     // 위아래 노브: 넓으면 세 동작을 가로로, 좁으면 세로로 놓는다.
     let panelW = { (n: Int) in (centerW - CGFloat(n - 1) * between) / CGFloat(max(n, 1)) }
     let wide = { (n: Int) in panelW(n) >= 150 }
-    let bandH = { (n: Int) -> CGFloat in n == 0 ? 0 : (wide(n) ? 42 : minHeight) }
+    let bandH = { (n: Int) -> CGFloat in n == 0 ? 0 : (wide(n) ? 50 : minHeight) }
     let topN = on(.top).count, bottomN = on(.bottom).count
     let top = topN == 0 ? 0 : bandH(topN) + gap, bottom = bottomN == 0 ? 0 : bandH(bottomN) + gap
     let bodyH = max(top + gridH + bottom, span(on(.left).count, minHeight), span(on(.right).count, minHeight))
@@ -55,7 +60,7 @@ public struct Geometry {
 
     let x0 = margin + left, y0 = margin + (bodyH - top - gridH - bottom) / 2
     let kx = x0 + (centerW - gridW) / 2, ky = y0 + top
-    keys = (0..<(g.columns * g.rows)).map { CGRect(x: kx + CGFloat($0 % g.columns) * 60, y: ky + CGFloat($0 / g.columns) * 46, width: 56, height: 42) }
+    keys = (0..<(g.columns * g.rows)).map { CGRect(x: kx + CGFloat($0 % g.columns) * pitchX, y: ky + CGFloat($0 / g.columns) * pitchY, width: key.width, height: key.height) }
 
     panels = Array(repeating: .zero, count: g.knobs.count)
     for (side, x) in [(KnobSide.left, margin), (.right, x0 + centerW + gap)] {
@@ -67,11 +72,24 @@ public struct Geometry {
       for (n, k) in list.enumerated() { panels[k] = CGRect(x: x0 + CGFloat(n) * (w + between), y: y, width: w, height: bandH(list.count)) }
     }
     actions = panels.map { p in
-      (0..<3).map { i in
-        if p.width >= 150 { let w = (p.width - 4) / 3; return CGRect(x: p.minX + 2 + CGFloat(i) * w, y: p.minY, width: w, height: p.height) }
+      let style = Self.style(p)
+      return (0..<3).map { i in
+        if style == .dial {
+          let top = (p.height * 0.62).rounded(), w = (p.width - 6) / 2
+          if i == 1 { return CGRect(x: p.minX + 2, y: p.minY + 2, width: p.width - 4, height: top - 2) }
+          return CGRect(x: p.minX + 2 + CGFloat(i / 2) * (w + 2), y: p.minY + top, width: w, height: p.height - top - 2)
+        }
+        if style == .columns { let w = (p.width - 4) / 3; return CGRect(x: p.minX + 2 + CGFloat(i) * w, y: p.minY, width: w, height: p.height) }
         let pitch = (p.height - 11.5) / 3
         return CGRect(x: p.minX + 2, y: p.minY + 6 + CGFloat(i) * pitch, width: p.width - 4, height: pitch - 0.5)
       }
     }
+  }
+}
+
+public extension CGRect {
+  var area: CGFloat { width * height }
+  func moved(into v: CGRect) -> CGRect {
+    CGRect(x: max(v.minX, min(minX, v.maxX - width)), y: max(v.minY, min(minY, v.maxY - height)), width: width, height: height)
   }
 }

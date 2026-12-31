@@ -19,12 +19,15 @@ func startSelfTest(_ d: App) {
   discard = { try FileManager.default.removeItem(at: $0) }
   var p0: PadWindow { d.pads[0] }
   var p1: PadWindow { d.pads[1] }
-  func later(_ f: @escaping () -> Void) { DispatchQueue.main.async(execute: f) }
+  // 편집창 위에 아이콘 창이 겹쳐 떠도 실행되도록 main 큐 대신 RunLoop를 쓴다.
+  func later(_ f: @escaping () -> Void) { RunLoop.main.perform(inModes: [.common], block: f) }
   func snap(_ v: NSView?, _ n: String) {
     guard let v, let f = ProcessInfo.processInfo.environment["SNAP"] else { return }
     let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r)
     try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: f).appendingPathComponent(n + ".png"))
   }
+  func iconButton() -> NSButton? { views().compactMap { $0 as? NSButton }.first { $0.imagePosition == .imageLeading && !($0 is NSPopUpButton) && $0.bezelStyle == .rounded && $0.action == Selector(("pickIcon")) } }
+  func buttonOn(_ t: String) -> Bool { views().compactMap { $0 as? NSButton }.first { $0.title == t }?.isEnabled ?? false }
   func edit0(_ w: PadWindow) { later { w.prompt(0) } }
   func title() -> String { NSApp.modalWindow == nil ? "" : text() }
 
@@ -72,7 +75,7 @@ func startSelfTest(_ d: App) {
     { check("체크하지 않으면 보내지 않음", sent.isEmpty); check("공통 표기로 저장", file().contains("ctrl+cmd+m")); boom = true; key(1, [.control, .option]) },
     { NSApp.modalWindow?.makeFirstResponder(recorder()); key(7, [.command]) },
     { tick(); press("저장") },
-    { check("전송 실패를 알림", text().contains("시험용 실패")); check("실패하면 표시 유지", p0.pad.layout_.keys[0][0] == "⌃⌥S"); press("확인") },
+    { check("전송 실패를 알림", text().contains("시험용 실패")); check("실패하면 표시 유지", p0.pad.layout_.keys[0].shortcut == "⌃⌥S"); press("확인") },
     { boom = false; for _ in 0..<4 { key(69, [.command, .numericPad]) } },
     { check("노브로 편집창이 열림", text().contains("노브 왼쪽으로 돌리기 수정")); pick("볼륨 내리기"); tick(); press("저장") },
     { check("노브에 볼륨 전송", sent.last.map { $0 == packets(id: 13, shortcut: "볼륨-")! } ?? false); mediaKey(0) },
@@ -80,7 +83,7 @@ func startSelfTest(_ d: App) {
     { check("같은 입력이면 확인", text().contains("키패드에 저장됐습니다")); press("확인") },
     { sent = []; restore() },
     { press("취소") },
-    { check("되돌리기 취소", sent.isEmpty && p0.pad.layout_.knobs[0][0][0] == "볼륨-"); restore() },
+    { check("되돌리기 취소", sent.isEmpty && p0.pad.layout_.knobs[0][0].shortcut == "볼륨-"); restore() },
     { press("되돌리기") },
     { check("노브 되돌리기", sent.count == 1 && sent[0].count == 15 && p0.pad.layout_.knobs[0] == zoomKnob); press("확인") },
     { small = p0.win.frame; openLayout() },
@@ -110,6 +113,24 @@ func startSelfTest(_ d: App) {
     { check("지정한 번호로 전송", (sent.last ?? []).dropFirst(2).first?[1] == 6); press("나중에 확인") },
     { key(53, []) },
     { check("Esc로 편집 모드 끝내기", !p0.pad.editing) },
+    // ---- 아이콘과 색
+    { later { p0.prompt(3) } },
+    { let note = views().compactMap { $0 as? NSTextField }.first { $0.isEditable }!
+      note.stringValue = "SVN 커밋"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: note)
+      check("설명에 맞춰 아이콘 추천", iconButton()?.title == "자동: 커밋"); snap(NSApp.modalWindow?.contentView, "edit"); let b = iconButton(); later { b?.performClick(nil) } },
+    { check("아이콘 고르기 창", text().contains("아이콘 고르기") && !buttonOn("글자로 쓰기")); snap(NSApp.modalWindow?.contentView, "icons")
+      let f = views().compactMap { $0 as? NSSearchField }.first!; f.stringValue = "없는말"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: f); check("찾은 것이 없으면 안내", text().contains("맞는 아이콘이 없습니다"))
+      f.stringValue = "copy"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: f)
+      let hits = views().compactMap { $0 as? NSButton }.filter { $0.toolTip != nil }; check("영어로도 찾음", hits.map(\.toolTip) == ["복사"]); hits.first?.performClick(nil) },
+    { check("고른 아이콘 표시", iconButton()?.title == "복사"); choose("보라"); press("저장") },
+    { check("아이콘과 색 저장", p0.pad.layout_[3] == Cell("⇧⌘R", "SVN 커밋", icon: "copy", color: "purple") && file().contains("\"icon\" : \"copy\"") && file().contains("\"color\" : \"purple\"")); later { p0.prompt(3) } },
+    { let b = iconButton(); later { b?.performClick(nil) } },
+    { let f = views().compactMap { $0 as? NSTextField }.first { $0.placeholderString == "🚀, PR" }!; f.stringValue = "ABCD"; NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: f)
+      check("글자는 3자까지", f.stringValue == "ABC" && buttonOn("글자로 쓰기")); press("글자로 쓰기") },
+    { check("글자 아이콘", iconButton()?.title == "글자: ABC"); let b = iconButton(); later { b?.performClick(nil) } },
+    { press("자동으로") },
+    { check("자동으로 되돌리기", iconButton()?.title == "자동: 커밋"); press("취소") },
+    { check("취소하면 그대로", p0.pad.layout_[3].icon == "copy") },
     // ---- 키패드 여러 개
     { check("한 개일 때는 포트를 묻지 않음", Set(ports) == [A] && d.infos[0].port == nil && p0.pad.title.isEmpty); later { d.addPad() } },
     { check("추가 창", text().contains("키패드 창 추가") && text().contains("키패드 2")); press("추가") },
@@ -122,7 +143,7 @@ func startSelfTest(_ d: App) {
       check("두 개면 바로 고를 수 없음", views().compactMap { $0 as? NSButton }.first { $0.title.hasPrefix("지금 꽂힌") }?.isEnabled == false); plugged = [USBPad(entry: 1, port: A)] },
     { check("빼면 개수 표시", text().contains("1개")); plugged.append(USBPad(entry: 3, port: B)) },
     { check("다시 꽂은 키패드로 전송", ports == [B] && d.infos[1].port == B && d.infos[0].port == nil); press("나중에 확인") },
-    { check("다른 창은 그대로", p1.pad.layout_[0][0] == "⌘F" && !file().isEmpty && p0.pad.layout_[0][0] != "⌘F"); edit0(p1) },
+    { check("다른 창은 그대로", p1.pad.layout_[0].shortcut == "⌘F" && !file().isEmpty && p0.pad.layout_[0].shortcut != "⌘F"); edit0(p1) },
     { tick(); press("저장") },
     { check("다음부터는 묻지 않음", ports == [B, B]); press("나중에 확인") },
     { edit0(p0) },

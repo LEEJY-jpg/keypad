@@ -1,27 +1,26 @@
 import Foundation
 
-// 메모리에서는 각 칸이 [화면 표시 단축키, 설명]이고, 파일에는 공통 표기로 저장한다.
+// 메모리에서는 단축키를 화면 표시로 들고, 파일에는 공통 표기로 저장한다.
 // 배열을 줄여도 숨은 칸의 내용은 남겨 둔다. 노브 동작은 왼쪽 돌리기, 누르기, 오른쪽 돌리기 순서.
 public struct Layout: Codable, Equatable {
   public var grid: Grid
-  public private(set) var keys: [[String]]     // 항상 Grid.maxKeys개
-  public private(set) var knobs: [[[String]]]  // 항상 Grid.maxKnobs개
+  public private(set) var keys: [Cell]     // 항상 Grid.maxKeys개
+  public private(set) var knobs: [[Cell]]  // 항상 Grid.maxKnobs개
 
-  static let blank = ["", ""]
+  static let blank = Cell("")
 
-  public init(grid: Grid = Grid(), keys: [[String]], knobs: [[[String]]]) {
+  public init(grid: Grid = Grid(), keys: [Cell], knobs: [[Cell]]) {
     func fill<T>(_ a: [T], _ n: Int, _ v: T) -> [T] { Array(a.prefix(n)) + Array(repeating: v, count: max(0, n - a.count)) }
-    let two = { (v: [String]) in fill(v, 2, "") }
     self.grid = grid
-    self.keys = fill(keys.map(two), Grid.maxKeys, Self.blank)
-    self.knobs = fill(knobs.map { fill($0.map(two), 3, Self.blank) }, Grid.maxKnobs, [Self.blank, Self.blank, Self.blank])
+    self.keys = fill(keys, Grid.maxKeys, Self.blank)
+    self.knobs = fill(knobs.map { fill($0, 3, Self.blank) }, Grid.maxKnobs, [Self.blank, Self.blank, Self.blank])
   }
 
   // 칸 번호: 0-11은 키, 12부터는 노브 순서대로 세 동작씩
   public static func knobIndex(_ knob: Int, _ action: Int) -> Int { Grid.maxKeys + knob * 3 + action }
   public var visible: [Int] { Array(0..<grid.keyCount) + grid.knobs.indices.flatMap { k in (0..<3).map { Self.knobIndex(k, $0) } } }
 
-  public subscript(i: Int) -> [String] {
+  public subscript(i: Int) -> Cell {
     get { i < Grid.maxKeys ? keys[i] : knobs[(i - Grid.maxKeys) / 3][(i - Grid.maxKeys) % 3] }
     set { if i < Grid.maxKeys { keys[i] = newValue } else { knobs[(i - Grid.maxKeys) / 3][(i - Grid.maxKeys) % 3] = newValue } }
   }
@@ -44,10 +43,13 @@ public struct Layout: Codable, Equatable {
 
   private enum CodingKeys: String, CodingKey { case version, layout, keys, knob, knobs }
   private struct Entry: Codable {
-    var shortcut: String; var label: String
-    init(_ v: [String]) { shortcut = Shortcut(display: v[0])?.neutral ?? v[0]; label = v[1] }
+    var shortcut: String, label: String, icon: String?, color: String?
+    init(_ v: Cell) {
+      shortcut = Shortcut(display: v.shortcut)?.neutral ?? v.shortcut; label = v.label
+      icon = v.icon.isEmpty ? nil : v.icon; color = v.color.isEmpty ? nil : v.color
+    }
     // 모르는 단축키 글자는 그대로 보여 준다.
-    var cell: [String] { [Shortcut(neutral: shortcut)?.display ?? shortcut, label] }
+    var cell: Cell { Cell(Shortcut(neutral: shortcut)?.display ?? shortcut, label, icon: icon ?? "", color: color ?? "") }
   }
 
   public init(from d: Decoder) throws {
@@ -62,9 +64,10 @@ public struct Layout: Codable, Equatable {
       let read = { (k: CodingKeys) in try c.decode([Entry].self, forKey: k).map(\.cell) }
       self.init(keys: try read(.keys), knobs: [try read(.knob)])
     case 1:  // ["⌃⌥S", "설명"], 더 예전에는 노브에 설명만 있음
-      let keys = try c.decode([[String]].self, forKey: .keys)
-      if let k = try? c.decode([[String]].self, forKey: .knob) { self.init(keys: keys, knobs: [k]) }
-      else { self.init(keys: keys, knobs: [zip(["⌘Num+", "⌘Num0", "⌘Num-"], try c.decode([String].self, forKey: .knob)).map { [$0, $1] }]) }
+      let cell = { (v: [String]) in Cell(v.first ?? "", v.count > 1 ? v[1] : "") }
+      let keys = try c.decode([[String]].self, forKey: .keys).map(cell)
+      if let k = try? c.decode([[String]].self, forKey: .knob) { self.init(keys: keys, knobs: [k.map(cell)]) }
+      else { self.init(keys: keys, knobs: [zip(["⌘Num+", "⌘Num0", "⌘Num-"], try c.decode([String].self, forKey: .knob)).map { Cell($0, $1) }]) }
     default:
       throw DecodingError.dataCorruptedError(forKey: .version, in: c, debugDescription: "지원하지 않는 설정 버전: \(version)")
     }

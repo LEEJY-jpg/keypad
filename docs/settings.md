@@ -12,6 +12,10 @@ macOS에서 키패드 창을 추가하면 같은 폴더에 `keys-2.json`, `keys-
 - `keys`: 왼쪽 위부터 차례로. 배열보다 많으면 숨은 칸의 내용으로 보관
 - `knobs`: 노브마다 왼쪽 돌리기, 누르기, 오른쪽 돌리기 순서로 3개씩. 배열보다 많으면 숨은 노브의 내용으로 보관
 - 각 항목: `shortcut`(단축키), `label`(설명)
+  - `icon`: 직접 고른 아이콘. [icons.json](../shared/icons.json)의 이름, `none`(없음), `text:PR`(이모지나 글자 3자까지). 없으면 설명을 보고 자동으로 고름
+  - `color`: 직접 고른 묶음 색. `teal`, `purple`, `orange`, `blue`, `pink`, `green`, `none`(없음). 없으면 같은 단어로 시작하는 키끼리 같은 색. 키에만 쓰고 노브에는 쓰지 않음
+
+`icon`과 `color`는 macOS 1.3.1부터 씁니다. 1.3.0 이하와 Windows 앱은 이 값을 무시하고, 그 앱에서 저장하면 지워집니다.
 
 단축키는 `ctrl+alt+s`처럼 쓰거나 `volume_up` 같은 미디어 키 이름을 씁니다. 보조키는 `ctrl`, `alt`, `shift`, `cmd` 순서로 저장합니다. 쓸 수 있는 이름은 [keycodes.json](../shared/keycodes.json)에 있습니다.
 

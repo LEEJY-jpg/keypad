@@ -7,7 +7,7 @@ var discard: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, 
 // 첫 창의 설정 파일. 다른 창의 파일도 같은 폴더에 둔다. KEYPAD_CFG로 다른 설정 파일을 지정할 수 있다(시험용).
 var configURL = ProcessInfo.processInfo.environment["KEYPAD_CFG"].map { URL(fileURLWithPath: $0) }
   ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/KeypadOverlay/keys.json")
-let zoomKnob = [["⌘Num+", "↺ 확대"], ["⌘Num0", "● 원래대로"], ["⌘Num-", "↻ 축소"]]
+let zoomKnob: [Cell] = [["⌘Num+", "확대"], ["⌘Num0", "원래 크기"], ["⌘Num-", "축소"]]
 
 final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
 
@@ -83,7 +83,7 @@ final class App: NSObject, NSApplicationDelegate {
   // 크기, 불투명도, 창 위치 방식은 모든 창에 함께 적용한다.
   @objc func level(_ i: NSMenuItem) { ud.set(i.tag, forKey: "mode"); for p in pads { p.win.level = level; p.win.orderFrontRegardless() } }
   @objc func size(_ i: NSMenuItem) { ud.set(i.tag, forKey: "scale"); pads.forEach { $0.fit() } }
-  @objc func alpha(_ i: NSMenuItem) { ud.set(i.tag, forKey: "opacity"); pads.forEach { $0.win.alphaValue = CGFloat(i.tag) / 100 } }
+  @objc func alpha(_ i: NSMenuItem) { ud.set(i.tag, forKey: "opacity"); pads.forEach { $0.pad.backAlpha = CGFloat(i.tag) / 100; $0.win.invalidateShadow() } }
   @objc func quit() { NSApp.terminate(nil) }
 
   // ---- 창 추가와 제거

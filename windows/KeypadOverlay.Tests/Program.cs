@@ -21,7 +21,7 @@ static class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         for (var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); d != null && shared == null; d = d.Parent)
             if (File.Exists(Path.Combine(d.FullName, "shared", "test-vectors.json"))) shared = Path.Combine(d.FullName, "shared");
-        foreach (var t in new Action[] { Table, Vectors, RoundTrip, OldSettings, BadSettings, Hidden, DeviceIds, Geometry, Examples })
+        foreach (var t in new Action[] { Table, Vectors, RoundTrip, OldSettings, BadSettings, Hidden, DeviceIds, Geometry, Examples, IconList, IconSuggestion, KeyColors, UnsentKeys, Ports, Filling })
         {
             int before = failures;
             try { t(); } catch (Exception e) { failures++; Console.WriteLine(e); }
@@ -119,7 +119,7 @@ static class Program
     static void Geometry()
     {
         var d = new PadGeometry(new PadGrid());
-        Check("default size", d.Width == 268 && d.Height == 104);
+        Check("default size", d.Width == 342 && d.Height == 137);
         var all = new List<KnobSide[]> { new KnobSide[0] };
         var last = all.ToList();
         for (int i = 0; i < PadGrid.MaxKnobs; i++)
@@ -138,7 +138,7 @@ static class Program
                     bool ok = f.Length == c * r + k.Length && f.All(b => b.X > 7.99 && b.Y > 7.99 && b.Right < g.Width - 7.99 && b.Bottom < g.Height - 7.99);
                     for (int i = 0; i < f.Length; i++) for (int j = i + 1; j < f.Length; j++)
                             if (Math.Min(f[i].Right, f[j].Right) - Math.Max(f[i].X, f[j].X) > 0.01 && Math.Min(f[i].Bottom, f[j].Bottom) - Math.Max(f[i].Y, f[j].Y) > 0.01) ok = false;
-                    ok = ok && g.Actions.All(a => a.Length == 3 && a.All(b => b.H >= 15 && b.W >= 45));
+                    ok = ok && g.Actions.All(a => a.Length == 3 && a.All(b => b.H >= 15 && b.W >= 40));
                     Check($"{c}x{r} {string.Join(",", k)}", ok);
                     n++;
                 }
@@ -153,5 +153,99 @@ static class Program
             var l = PadLayout.Parse(File.ReadAllText(p));
             Check(p, l.Visible.Count() == 9 && l.Visible.All(i => Packets.Build(l.DeviceId(i), l.Cells[i].Shortcut) != null));
         }
+    }
+
+    static void IconList()
+    {
+        var list = (object[])Json("icons.json")["icons"];
+        Check("count", list.Length == IconTable.Icons.Length && IconTable.Icons.Select(d => d.Name).Distinct().Count() == list.Length);
+        for (int i = 0; i < Math.Min(list.Length, IconTable.Icons.Length); i++)
+        {
+            var a = (Dictionary<string, object>)list[i]; var b = IconTable.Icons[i];
+            Check("icon " + b.Name, (string)a["name"] == b.Name && (string)a["category"] == b.Category && (string)a["title"] == b.Title && ((object[])a["keywords"]).Cast<string>().SequenceEqual(b.Keywords));
+            Check("first keyword " + b.Name, Name(new Cell("", b.Keywords[0])) == b.Name);
+        }
+    }
+
+    static string Name(Cell c) { var p = Icons.Of(c); return p == null ? null : p.Def != null ? p.Def.Name : "글자 " + p.Text; }
+
+    static void IconSuggestion()
+    {
+        var want = new Dictionary<string, string>
+        {
+            { "SVN 동기화", "sync" }, { "SVN 업뎃", "update" }, { "SVN 커밋", "commit" }, { "리소스 열기", "open" }, { "Git Pull", "pull" }, { "주석", "comment" },
+            { "↺ 확대", "zoom_in" }, { "● 원래대로", "zoom_reset" }, { "실행 취소", "undo" }, { "볼륨 올리기", "volume_up" }, { "PULL", "pull" },
+            { "shortcut", null }, { "회의록", "camera" }, { "메모", null }, { "", null },
+        };
+        foreach (var w in want) Check(w.Key, Name(new Cell("ctrl+a", w.Key)) == w.Value);
+        Check("media", Name(new Cell("volume_down", "")) == "volume_down" && Name(new Cell("volume_down", "조용하게")) == "volume_down");
+        Check("chosen", Name(new Cell("", "커밋", "save")) == "save" && Name(new Cell("", "커밋", "none")) == null && Name(new Cell("", "커밋", "모르는이름")) == "commit");
+        const string family = "\U0001F468\u200D\U0001F469\u200D\U0001F467", korea = "\U0001F1F0\U0001F1F7", thumb = "\U0001F44D\U0001F3FD";
+        Check("text", Name(new Cell("", "", "text:ABCD")) == "글자 ABC" && Name(new Cell("", "", "text:" + family)) == "글자 " + family);
+        Check("letters", Icons.Length("") == 0 && Icons.Length("가A") == 2 && Icons.Length(family) == 1 && Icons.Length(korea) == 1 && Icons.Length(thumb) == 1);
+        Check("clip", Icons.Clip(korea + family + thumb + "A") == korea + family + thumb);
+        Check("search", Icons.Search("COPY").Select(d => d.Name).SequenceEqual(new[] { "copy" }));
+    }
+
+    static void KeyColors()
+    {
+        var l = new PadLayout(); var labels = new[] { "SVN 동기화", "SVN 업뎃", "svn 커밋", "리소스 열기", "Git Pull", "주석" };
+        for (int i = 0; i < labels.Length; i++) l.Cells[i] = new Cell("", labels[i]);
+        Func<string> colors = () => string.Join(",", CellColor.ForKeys(l).Select(c => c == null ? "-" : c.Name));
+        Check("group", colors() == "teal,teal,teal,-,-,-");
+        l.Cells[4] = new Cell("", labels[4], "text:G", "teal"); l.Cells[2] = new Cell("", labels[2], "", "none");
+        Check("chosen", colors() == "purple,purple,-,-,teal,-");
+        string json = l.ToJson();
+        Check("saved", Same(PadLayout.Parse(json), l) && json.Split(new[] { "\"icon\"" }, StringSplitOptions.None).Length == 2);
+    }
+
+    static void UnsentKeys()
+    {
+        var l = PadLayout.Parse("{\"version\":2,\"keys\":[{\"shortcut\":\"ctrl+alt+s\",\"label\":\"가\"},{\"shortcut\":\"ctrl+c\",\"label\":\"나\"},{\"shortcut\":\"\",\"label\":\"빈칸\"},{\"shortcut\":\"메모\",\"label\":\"\"}],\"knob\":[{\"shortcut\":\"volume_up\",\"label\":\"\"}]}");
+        int knob = PadLayout.KnobIndex(0, 0);
+        var sent = l.AsSent;
+        Check("as sent", sent.Count == 3 && sent[1] == "ctrl+alt+s" && sent[2] == "ctrl+c" && sent[13] == "volume_up");
+        Check("none", l.Unsent(sent).Count == 0 && l.Unsent(new Dictionary<int, string>()).SequenceEqual(new[] { 0, 1, knob }));
+        l.Cells[0] = new Cell(l.Cells[0].Shortcut, "이름만 바꿈"); Check("label only", l.Unsent(sent).Count == 0);
+        l.Swap(0, 1); Check("swap", l.Unsent(sent).SequenceEqual(new[] { 0, 1 }) && l.Cells[1].Label == "이름만 바꿈");
+        l.Swap(0, knob); Check("swap knob", l.Unsent(sent).SequenceEqual(new[] { 0, 1, knob }));
+        l.Cells[0] = new Cell("", ""); Check("blank", l.Unsent(sent).SequenceEqual(new[] { 1, knob }));
+    }
+
+    // 여러 키패드 중 어디에 저장할지. 확실하지 않으면 null이어야 한다.
+    static void Ports()
+    {
+        string[] none = { }, a = { "A" }, b = { "B" }, both = { "A", "B" };
+        var one = new List<PadInfo> { new PadInfo() };
+        Check("only one", PadInfo.KnownPort(one, 0, a) == "A" && PadInfo.KnownPort(one, 0, both) == null && PadInfo.KnownPort(one, 0, none) == null);
+        PadInfo.Assign(one, 0, "B");
+        Check("assigned", PadInfo.KnownPort(one, 0, both) == "B" && PadInfo.KnownPort(one, 0, a) == null);
+        var two = new List<PadInfo> { new PadInfo { Name = "키패드 1", Port = "A" }, new PadInfo { File = "keys-2.json" } };
+        Check("unknown", PadInfo.KnownPort(two, 1, b) == null);
+        PadInfo.Assign(two, 1, "A");
+        Check("moved", two[0].Port == null && two[1].Port == "A" && PadInfo.FreeName(two) == "키패드 2");
+
+        two[0].X = -12.5; two[0].Y = 7; two[0].Asked = true; two[1].Sent = new Dictionary<int, string> { { 13, "mute" } };
+        var r = PadInfo.ParseList(PadInfo.ToJson(two));
+        Check("saved", r.Count == 2 && r[0].File == "keys.json" && r[0].Name == "키패드 1" && r[0].Port == null && r[0].X == -12.5 && r[0].Y == 7 && r[0].Asked && r[0].Sent == null
+            && r[1].File == "keys-2.json" && r[1].Port == "A" && r[1].X == null && !r[1].Asked && r[1].Sent.Count == 1 && r[1].Sent[13] == "mute");
+        Check("broken", PadInfo.ParseList("{").Count == 0 && PadInfo.ParseList("").Count == 0 && PadInfo.ParseList("[{}]").Count == 0);
+    }
+
+    static void Filling()
+    {
+        var l = new PadLayout(); int other;
+        l.Cells[0] = new Cell("ctrl+c", "내 복사", "save", "teal"); l.Cells[3] = new Cell("ctrl+v", "옮긴 것");
+        var f = new FillSession(l);
+        Check("start", f.Current == 0 && f.Order.Length == 9 && f.Skipped == 9);
+        Check("first", f.Press("ctrl+c", out other) == FillResult.Filled && f.Current == 1 && f.Layout.Cells[0].Equals(l.Cells[0]));
+        Check("same", f.Press("ctrl+c", out other) == FillResult.Same && other == 0 && f.Current == 1);
+        Check("unknown", f.Press(null, out other) == FillResult.Unknown && f.Press("메모", out other) == FillResult.Unknown && f.Current == 1);
+        f.Press("ctrl+v", out other); f.Press("ctrl+s", out other);
+        Check("labels", f.Layout.Cells[1].Label == "옮긴 것" && f.Layout.Cells[2].Label == "저장");
+        f.Back(); Check("back", f.Current == 2); f.Skip(); Check("skip clears", !f.Got.ContainsKey(2) && f.Current == 3);
+        f.Go(PadLayout.KnobIndex(0, 2)); f.Press("mute", out other);
+        Check("end", f.Current == -1 && f.Skipped == 6 && f.Sent.Count == 3 && f.Sent[15] == "mute" && f.Press("ctrl+a", out other) == FillResult.Unknown);
+        foreach (var c in FillSession.CommonLabels) Check("common " + c.Key, Shortcut.Parse(c.Key)?.Name == c.Key);
     }
 }

@@ -9,8 +9,10 @@ namespace Keypad.Core
     public struct Cell
     {
         public readonly string Shortcut, Label; // Shortcut은 "ctrl+alt+s" 같은 공통 표기
-        public Cell(string shortcut, string label) { Shortcut = shortcut ?? ""; Label = label ?? ""; }
-        public bool IsBlank { get { return string.IsNullOrEmpty(Shortcut) && string.IsNullOrEmpty(Label); } }
+        public readonly string Icon;  // 비어 있으면 자동, "none"이면 없음, "text:PR"이면 글자, 나머지는 IconTable의 이름
+        public readonly string Color; // 비어 있으면 자동, "none"이면 없음, 나머지는 CellColor의 이름
+        public Cell(string shortcut, string label, string icon = "", string color = "") { Shortcut = shortcut ?? ""; Label = label ?? ""; Icon = icon ?? ""; Color = color ?? ""; }
+        public bool IsBlank { get { return Shortcut.Length + Label.Length + Icon.Length + Color.Length == 0; } }
     }
 
     // 배열을 줄여도 숨은 칸의 내용은 남겨 둔다. 파일 형식은 docs/settings.md 참고.
@@ -33,6 +35,22 @@ namespace Keypad.Core
         {
             return i < PadGrid.MaxKeys && Grid.KeyIds != null && i < Grid.KeyIds.Length ? Grid.KeyIds[i] : i + 1;
         }
+
+        // 해석할 수 있는 단축키면 공통 표기, 아니면 null
+        public string Neutral(int i) { var s = Shortcut.Parse(Cells[i].Shortcut); return s == null ? null : s.Name; }
+
+        // 지금 표시가 키패드와 같다고 볼 때의 기록
+        public Dictionary<int, string> AsSent { get { return Visible.Where(i => Neutral(i) != null).ToDictionary(i => DeviceId(i), i => Neutral(i)); } }
+
+        // 키패드에 저장할 수 있는데 아직 저장하지 않은 칸
+        public List<int> Unsent(Dictionary<int, string> sent)
+        {
+            return Visible.Where(i => { string now = Neutral(i), was; return now != null && !(sent.TryGetValue(DeviceId(i), out was) && was == now); }).ToList();
+        }
+
+        public void Swap(int a, int b) { var c = Cells[a]; Cells[a] = Cells[b]; Cells[b] = c; }
+
+        public bool IsBlank { get { return Visible.All(i => Cells[i].Shortcut.Length == 0 && Cells[i].Label.Length == 0); } }
 
         public string Place(int i)
         {
@@ -66,7 +84,8 @@ namespace Keypad.Core
             if (o == null) throw new FormatException("설정 파일이 비어 있습니다.");
             int version = o.ContainsKey("version") ? (int)o["version"] : 1;
             var l = new PadLayout();
-            Func<object, Cell> entry = v => { var d = (Dictionary<string, object>)v; return new Cell((string)d["shortcut"], (string)d["label"]); };
+            Func<Dictionary<string, object>, string, string> text = (d, k) => { object v; return d.TryGetValue(k, out v) ? (string)v : ""; };
+            Func<object, Cell> entry = v => { var d = (Dictionary<string, object>)v; return new Cell((string)d["shortcut"], (string)d["label"], text(d, "icon"), text(d, "color")); };
             Action<int, int, IEnumerable<Cell>> put = (at, max, cells) => { foreach (var c in cells.Take(max)) l.Cells[at++] = c; };
             if (version == 3)
             {
@@ -116,7 +135,8 @@ namespace Keypad.Core
         // ---- 쓰기
         public string ToJson()
         {
-            Func<Cell, string> entry = c => "{ \"shortcut\": " + Quote(c.Shortcut) + ", \"label\": " + Quote(c.Label) + " }";
+            Func<Cell, string> entry = c => "{ \"shortcut\": " + Quote(c.Shortcut) + ", \"label\": " + Quote(c.Label)
+                + (c.Icon.Length > 0 ? ", \"icon\": " + Quote(c.Icon) : "") + (c.Color.Length > 0 ? ", \"color\": " + Quote(c.Color) : "") + " }";
             // 보이는 칸은 모두, 숨은 칸은 내용이 있는 곳까지 저장
             int keys = Grid.KeyCount, knobs = Grid.Knobs.Length;
             for (int i = 0; i < Count; i++)

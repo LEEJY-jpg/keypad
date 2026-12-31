@@ -6,12 +6,12 @@ using System.Linq;
 
 namespace Keypad.App
 {
-    // 창 크기, 불투명도, 위치. "이름=값" 한 줄씩 저장한다.
+    // 모든 창에 함께 적용하는 모양. "이름=값" 한 줄씩 저장한다.
     sealed class Prefs
     {
         readonly string path;
         public int Scale = 100, Opacity = 100, Mode = 1;
-        public double? X, Y;
+        public readonly double? X, Y; // 1.2.0 이하에서 저장한 창 위치. 지금은 pads.json에 둔다.
 
         public Prefs(string path)
         {
@@ -29,7 +29,7 @@ namespace Keypad.App
             catch (UnauthorizedAccessException) { }
             double x;
             if (v.TryGetValue("scale", out x) && x >= 50 && x <= 300) Scale = (int)x;
-            if (v.TryGetValue("opacity", out x) && x >= 20 && x <= 100) Opacity = (int)x;
+            if (v.TryGetValue("opacity", out x) && x >= 20 && x <= 100) Opacity = Math.Max(30, (int)x);
             if (v.TryGetValue("mode", out x) && x >= 0 && x <= 2) Mode = (int)x;
             if (v.TryGetValue("x", out x)) X = x;
             if (v.TryGetValue("y", out x)) Y = x;
@@ -37,10 +37,8 @@ namespace Keypad.App
 
         public void Save()
         {
-            var c = CultureInfo.InvariantCulture;
-            string text = $"scale={Scale}\nopacity={Opacity}\nmode={Mode}\n" + (X.HasValue && Y.HasValue ? "x=" + X.Value.ToString(c) + "\ny=" + Y.Value.ToString(c) + "\n" : "");
-            try { Files.Write(path, text); }
-            catch (IOException) { } // 창 위치를 기억하지 못해도 앱은 계속 쓸 수 있다.
+            try { Files.Write(path, $"scale={Scale}\nopacity={Opacity}\nmode={Mode}\n"); }
+            catch (IOException) { } // 모양을 기억하지 못해도 앱은 계속 쓸 수 있다.
             catch (UnauthorizedAccessException) { }
         }
     }

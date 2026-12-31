@@ -50,6 +50,9 @@ namespace Keypad.Core
         public bool Contains(double x, double y) { return x >= X && x < Right && y >= Y && y < Bottom; }
     }
 
+    // 노브 칸의 모양. Dial: 위에 노브, 아래에 좌우 / Columns: 가로로 셋 / Rows: 세로로 셋
+    public enum PanelStyle { Dial, Columns, Rows }
+
     // 배율 1에서의 각 칸 위치. macOS 앱의 Geometry와 같은 계산이다.
     public sealed class PadGeometry
     {
@@ -58,17 +61,19 @@ namespace Keypad.Core
         public readonly Box[] Panels;    // 노브마다 하나
         public readonly Box[][] Actions; // 노브마다 왼쪽, 누르기, 오른쪽
 
+        public static PanelStyle Style(Box p) { return p.W >= 150 ? PanelStyle.Columns : p.H >= 104 ? PanelStyle.Dial : PanelStyle.Rows; }
+
         public PadGeometry(PadGrid g)
         {
-            const double margin = 8, gap = 6, sideWidth = 70, minHeight = 60, between = 4;
-            double gridW = g.Columns * 60 - 4, gridH = g.Rows * 46 - 4;
+            const double margin = 8, gap = 6, sideWidth = 88, minHeight = 60, between = 4, keyW = 74, keyH = 58, pitchX = keyW + 5, pitchY = keyH + 5;
+            double gridW = g.Columns * pitchX - 5, gridH = g.Rows * pitchY - 5;
             Func<KnobSide, List<int>> on = s => Enumerable.Range(0, g.Knobs.Length).Where(i => g.Knobs[i] == s).ToList();
             Func<int, double, double> span = (n, each) => n == 0 ? 0 : n * (each + between) - between;
             List<int> left = on(KnobSide.Left), right = on(KnobSide.Right), top = on(KnobSide.Top), bottom = on(KnobSide.Bottom);
             double centerW = Math.Max(gridW, Math.Max(span(top.Count, sideWidth), span(bottom.Count, sideWidth)));
             // 위아래 노브: 넓으면 세 동작을 가로로, 좁으면 세로로 놓는다.
             Func<int, double> panelW = n => (centerW - (n - 1) * between) / Math.Max(n, 1);
-            Func<int, double> bandH = n => n == 0 ? 0 : panelW(n) >= 150 ? 42 : minHeight;
+            Func<int, double> bandH = n => n == 0 ? 0 : panelW(n) >= 150 ? 50 : minHeight;
             double topH = top.Count == 0 ? 0 : bandH(top.Count) + gap, bottomH = bottom.Count == 0 ? 0 : bandH(bottom.Count) + gap;
             double bodyH = Math.Max(topH + gridH + bottomH, Math.Max(span(left.Count, minHeight), span(right.Count, minHeight)));
             double leftW = left.Count == 0 ? 0 : sideWidth + gap, rightW = right.Count == 0 ? 0 : sideWidth + gap;
@@ -77,7 +82,7 @@ namespace Keypad.Core
 
             double x0 = margin + leftW, y0 = margin + (bodyH - topH - gridH - bottomH) / 2;
             double kx = x0 + (centerW - gridW) / 2, ky = y0 + topH;
-            Keys = Enumerable.Range(0, g.KeyCount).Select(i => new Box(kx + i % g.Columns * 60, ky + i / g.Columns * 46, 56, 42)).ToArray();
+            Keys = Enumerable.Range(0, g.KeyCount).Select(i => new Box(kx + i % g.Columns * pitchX, ky + i / g.Columns * pitchY, keyW, keyH)).ToArray();
 
             Panels = new Box[g.Knobs.Length];
             Action<List<int>, double> column = (list, x) =>
@@ -95,7 +100,14 @@ namespace Keypad.Core
 
             Actions = Panels.Select(p => Enumerable.Range(0, 3).Select(i =>
             {
-                if (p.W >= 150) { double w = (p.W - 4) / 3; return new Box(p.X + 2 + i * w, p.Y, w, p.H); }
+                var style = Style(p);
+                if (style == PanelStyle.Dial)
+                {
+                    double upper = Math.Round(p.H * 0.62, MidpointRounding.AwayFromZero), half = (p.W - 6) / 2;
+                    if (i == 1) return new Box(p.X + 2, p.Y + 2, p.W - 4, upper - 2);
+                    return new Box(p.X + 2 + i / 2 * (half + 2), p.Y + upper, half, p.H - upper - 2);
+                }
+                if (style == PanelStyle.Columns) { double w = (p.W - 4) / 3; return new Box(p.X + 2 + i * w, p.Y, w, p.H); }
                 double pitch = (p.H - 11.5) / 3;
                 return new Box(p.X + 2, p.Y + 6 + i * pitch, p.W - 4, pitch - 0.5);
             }).ToArray()).ToArray();

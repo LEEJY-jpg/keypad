@@ -14,31 +14,39 @@ namespace Keypad.App
     static class KeypadHid
     {
         // 자체 시험에서 가짜 전송으로 바꿔 끼운다.
-        public static Action<List<byte[]>> Send = Write;
+        public static Action<List<byte[]>, string> Send = Write;
+        public static Func<List<string>> Ports = Connected;
 
         sealed class Device
         {
-            public string Path, Error;
+            public string Path, Error, Port;
             public int UsagePage, Usage, OutputLength;
             // 쓰기용 인터페이스는 1번이고, 제조사 전용 usage page와 64바이트짜리 출력 보고서를 가진다.
             public bool IsWriter { get { return UsagePage == 0xFF00 && OutputLength >= 65; } }
         }
 
-        static void Write(List<byte[]> packets)
+        // 쓸 수 있는 키패드가 꽂힌 USB 포트들. 키패드에 고유 번호가 없어 포트로 구분한다.
+        static List<string> Connected() { return Find().Where(d => d.IsWriter).Select(d => d.Port).Distinct().ToList(); }
+
+        // Ports가 비었을 때의 이유
+        public static string WhyNone()
         {
-            var found = Find();
-            if (found.Count == 0) throw new IOException("키패드가 연결되어 있지 않습니다. USB 케이블을 확인해 주세요.");
-            var writers = found.Where(d => d.IsWriter).ToList();
-            if (writers.Count == 0) throw new IOException("키패드는 찾았지만 쓰기용 장치가 보이지 않습니다. 우클릭 메뉴의 '키패드 연결 진단'을 확인해 주세요.");
-            if (writers.Count > 1) throw new IOException("같은 키패드가 두 개 이상 연결되어 있습니다. 하나만 연결해 주세요.");
-            using (var h = Open(writers[0].Path, GENERIC_WRITE))
+            return Find().Count == 0 ? "키패드가 연결되어 있지 않습니다. USB 케이블을 확인해 주세요."
+                : "키패드는 찾았지만 쓰기용 장치가 보이지 않습니다. 설정 창의 '연결 진단'을 확인해 주세요.";
+        }
+
+        static void Write(List<byte[]> packets, string port)
+        {
+            var d = Find().FirstOrDefault(x => x.IsWriter && x.Port == port);
+            if (d == null) throw new IOException(WhyNone());
+            using (var h = Open(d.Path, GENERIC_WRITE))
             {
                 if (h.IsInvalid) throw Fail("키패드를 열지 못했습니다");
                 foreach (var p in packets)
                 {
                     // Windows는 첫 바이트를 보고서 번호로 검사한다. 이 장치의 번호는 3뿐이라 0으로 시작하는 준비 메시지는 보낼 수 없다.
                     if (p[0] != 3) continue;
-                    var buffer = new byte[writers[0].OutputLength];
+                    var buffer = new byte[d.OutputLength];
                     Array.Copy(p, buffer, p.Length);
                     WriteOne(h, buffer);
                 }
@@ -91,11 +99,42 @@ namespace Keypad.App
                         var caps = new ushort[32]; // HIDP_CAPS
                         if (HidP_GetCaps(data, caps) != 0x00110000) { d.Error = "장치 정보를 해석하지 못함"; continue; }
                         d.Usage = caps[0]; d.UsagePage = caps[1]; d.OutputLength = caps[3];
+                        if (d.IsWriter) d.Port = PortOf(path);
                     }
                     finally { HidD_FreePreparsedData(data); }
                 }
             }
             return list;
+        }
+
+        // 장치가 꽂힌 자리. "PCIROOT(0)#PCI(1400)#USBROOT(0)#USB(3)"처럼 나오고, 다시 꽂아도 같은 포트면 같다.
+        static string PortOf(string path)
+        {
+            string id = Text((byte[] b, ref uint n) => { uint t; return CM_Get_Device_Interface_Property(path, ref InstanceId, out t, b, ref n, 0); });
+            uint node;
+            if (id == null || CM_Locate_DevNode(out node, id, 0) != 0) return path;
+            // HID 장치와 인터페이스를 지나 USB 장치까지 올라간다.
+            for (int i = 0; i < 4 && !(id.StartsWith(@"USB\VID_", StringComparison.OrdinalIgnoreCase) && id.IndexOf("&MI_", StringComparison.OrdinalIgnoreCase) < 0); i++)
+            {
+                uint up; var name = new StringBuilder(201);
+                if (CM_Get_Parent(out up, node, 0) != 0 || CM_Get_Device_ID(up, name, 200, 0) != 0) return path;
+                node = up; id = name.ToString();
+            }
+            uint usb = node;
+            return Text((byte[] b, ref uint n) => { uint t; return CM_Get_DevNode_Property(usb, ref LocationPaths, out t, b, ref n, 0); }) ?? id;
+        }
+
+        delegate int Getter(byte[] buffer, ref uint size);
+
+        // 문자열 속성의 첫 값. 없으면 null
+        static string Text(Getter get)
+        {
+            uint size = 0;
+            if (get(null, ref size) != 0x1A || size < 4) return null; // CR_BUFFER_SMALL
+            var buffer = new byte[size];
+            if (get(buffer, ref size) != 0) return null;
+            string s = Encoding.Unicode.GetString(buffer).Split('\0')[0];
+            return s.Length == 0 ? null : s;
         }
 
         static IEnumerable<string> Paths(Guid guid)
@@ -126,12 +165,17 @@ namespace Keypad.App
                 b.Append("- ").Append(at >= 0 && end > at ? d.Path.Substring(at, end - at) : "이름 없음");
                 b.AppendLine(d.Error != null ? ": " + d.Error : $": usage {d.UsagePage:X4}/{d.Usage:X4}, 출력 {d.OutputLength}바이트{(d.IsWriter ? "  ← 쓰기용" : "")}");
             }
+            foreach (var d in found.Where(x => x.IsWriter)) b.AppendLine("- 포트: " + d.Port);
             var w = found.FirstOrDefault(d => d.IsWriter);
             if (found.Count == 0) b.AppendLine("결과: 키패드를 찾지 못했습니다. 케이블과 제품 번호를 확인해 주세요.");
             else if (w == null) b.AppendLine("결과: 쓰기용 장치가 보이지 않아 저장할 수 없습니다. 화면 표시와 편집은 쓸 수 있습니다.");
             else using (var h = Open(w.Path, GENERIC_WRITE)) b.AppendLine(h.IsInvalid ? "결과: " + Fail("쓰기용으로 열지 못했습니다").Message : "결과: 저장할 준비가 됐습니다.");
             return b.ToString();
         }
+
+        [StructLayout(LayoutKind.Sequential)] struct PropertyKey { public Guid Group; public uint Id; }
+        static PropertyKey InstanceId = new PropertyKey { Group = new Guid("78c34fc8-104a-4aca-9ea4-524d52996e57"), Id = 256 };
+        static PropertyKey LocationPaths = new PropertyKey { Group = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), Id = 37 };
 
         const uint GENERIC_WRITE = 0x40000000;
         [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid guid);
@@ -140,6 +184,11 @@ namespace Keypad.App
         [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr data, [Out] ushort[] caps);
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_Interface_List_SizeW")] static extern int CM_Get_Device_Interface_List_Size(out uint size, ref Guid guid, string id, uint flags);
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_Interface_ListW")] static extern int CM_Get_Device_Interface_List(ref Guid guid, string id, [Out] char[] buffer, uint size, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_Interface_PropertyW")] static extern int CM_Get_Device_Interface_Property(string path, ref PropertyKey key, out uint type, [Out] byte[] buffer, ref uint size, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Locate_DevNodeW")] static extern int CM_Locate_DevNode(out uint node, string id, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_Parent(out uint parent, uint node, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_IDW")] static extern int CM_Get_Device_ID(uint node, StringBuilder buffer, uint length, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_DevNode_PropertyW")] static extern int CM_Get_DevNode_Property(uint node, ref PropertyKey key, out uint type, [Out] byte[] buffer, ref uint size, uint flags);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")] static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteFile(SafeFileHandle h, byte[] buffer, uint size, out uint written, IntPtr overlapped);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool CancelIoEx(SafeFileHandle h, IntPtr overlapped);

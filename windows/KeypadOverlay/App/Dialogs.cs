@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Keypad.Core;
 
 namespace Keypad.App
@@ -13,7 +13,6 @@ namespace Keypad.App
     class Dialog : Window
     {
         public static Dialog Current { get; private set; } // 지금 열려 있는 창
-        public static bool TopMost;                        // 배열 창이 항상 위일 때 가려지지 않게
         protected readonly StackPanel Body = new StackPanel();
         protected readonly TextBlock Info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 12) };
         readonly StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
@@ -22,8 +21,8 @@ namespace Keypad.App
         public Dialog(string title, string info)
         {
             Title = "Keypad Overlay"; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; ShowInTaskbar = true;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; FontFamily = new FontFamily("Segoe UI, Malgun Gothic"); FontSize = 13;
-            Background = SystemColors.WindowBrush; Foreground = SystemColors.WindowTextBrush; Topmost = TopMost;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen; FontFamily = Ui.Font; FontSize = 13;
+            Background = SystemColors.WindowBrush; Foreground = SystemColors.WindowTextBrush; Topmost = true;
             Info.Text = info;
             var root = new StackPanel { Margin = new Thickness(20, 16, 20, 16), Width = 380 };
             root.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
@@ -52,92 +51,178 @@ namespace Keypad.App
         {
             var d = new Dialog(title, info); d.AddButton("확인", true, true); d.Run();
         }
-
-        protected static UIElement Row(string label, params UIElement[] items)
-        {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            p.Children.Add(new TextBlock { Text = label, Width = 70, VerticalAlignment = VerticalAlignment.Center });
-            foreach (var i in items) p.Children.Add(i);
-            return p;
-        }
     }
 
-    // 누른 단축키를 기록하는 칸
-    sealed class Recorder : TextBox
+    // 이름을 적는 창
+    sealed class NameDialog : Dialog
     {
-        string shortcut = "";
-        public Recorder() { IsReadOnly = true; IsReadOnlyCaretVisible = false; Cursor = Cursors.Hand; InputMethod.SetIsInputMethodEnabled(this, false); }
-
-        public string Shortcut { get { return shortcut; } set { shortcut = value ?? ""; Text = Core.Shortcut.Show(shortcut); } }
-
-        // true면 이 칸이 처리한 것
-        public bool Record(KeyPress k)
+        public readonly TextBox Input = new TextBox { Padding = new Thickness(3) };
+        public NameDialog(string title, string info, string old, string button) : base(title, info)
         {
-            if (k.Mods == 0 && (k.VirtualKey == 0x0D || k.VirtualKey == 0x09 || k.VirtualKey == 0x1B)) return false; // Enter, Tab, Esc는 편집창 조작용
-            if (k.Mods == 0 && k.VirtualKey == 0x08) Shortcut = "";
-            else if (k.Name != null) Shortcut = k.Name;
-            else System.Media.SystemSounds.Beep.Play();
-            return true;
+            Input.Text = old; Body.Children.Add(Input);
+            AddButton(button, isDefault: true); AddButton("취소", isCancel: true);
+            Loaded += (s, e) => { Input.Focus(); Input.SelectAll(); };
         }
     }
 
-    sealed class EditDialog : Dialog
-    {
-        public readonly TextBox Note = new TextBox { Width = 300, Padding = new Thickness(3) };
-        public readonly Recorder Recorder = new Recorder { Width = 300, Padding = new Thickness(3) };
-        public readonly ComboBox Picker = new ComboBox { Width = 300 };
-        public readonly CheckBox WriteToPad = new CheckBox { Content = "키패드에도 저장 (실제 단축키 변경)", Margin = new Thickness(0, 6, 0, 0) };
-        string untouchedNote;
-
-        public EditDialog(string place, Cell old, bool isKey) : base(place + " 수정", "단축키 칸을 선택하고 키를 누르면 입력됩니다. 아래를 체크하지 않으면 창의 표시만 바뀝니다.")
-        {
-            Note.Text = untouchedNote = old.Label; Recorder.Shortcut = old.Shortcut;
-            Picker.Items.Add("볼륨·미디어·확대/축소 고르기");
-            foreach (var m in KeyTable.Media) Picker.Items.Add(new ComboBoxItem { Content = m.Title, Tag = new Cell(m.Name, m.Title) });
-            Picker.Items.Add(new Separator());
-            var names = new[] { "확대", "원래 크기", "축소" };
-            for (int i = 0; i < 3; i++) Picker.Items.Add(new ComboBoxItem { Content = names[i], Tag = new Cell(Overlay.ZoomKnob[i].Shortcut, isKey ? names[i] : Overlay.ZoomKnob[i].Label) });
-            Picker.SelectedIndex = 0;
-            Picker.SelectionChanged += (s, e) =>
-            {
-                var item = Picker.SelectedItem as ComboBoxItem; if (item == null) return;
-                var c = (Cell)item.Tag;
-                Recorder.Shortcut = c.Shortcut;
-                if (Note.Text == untouchedNote) Note.Text = untouchedNote = c.Label; // 직접 고친 설명은 그대로 둔다.
-            };
-            Body.Children.Add(Row("설명", Note)); Body.Children.Add(Row("단축키", Recorder)); Body.Children.Add(Row("", Picker)); Body.Children.Add(WriteToPad);
-            AddButton("저장", isDefault: true); AddButton("취소", isCancel: true);
-            Loaded += (s, e) => { Note.Focus(); Note.SelectAll(); };
-        }
-    }
-
-    // 키패드에서 실제로 눌러 확인하는 창
+    // 보낸 뒤 키패드에서 하나씩 눌러 확인하는 창
     sealed class VerifyDialog : Dialog
     {
         public const string Confirmed = "확인됨";
-        public readonly string Expected;
+        readonly List<(string Place, string Shortcut)> list;
+        readonly bool[] done;
+        readonly TextBlock hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
 
-        public VerifyDialog(string place, string shortcut) : base(place + ": 키패드에서 직접 해 보세요", Core.Shortcut.Show(shortcut) + " 전송을 마쳤습니다. 실제로 같은 값이 나오는지 확인합니다.")
+        public VerifyDialog(List<(string Place, string Shortcut)> items) : base(items.Count == 1 ? "키패드에서 직접 해 보세요" : $"바뀐 {items.Count}개를 키패드에서 하나씩 해 보세요", "")
         {
-            Expected = shortcut;
-            if (KeyTable.Media.Any(m => m.Name == shortcut))
+            list = items; done = new bool[items.Count];
+            hint.Text = "누른 값이 맞으면 ✓로 바뀝니다.";
+            if (items.Any(x => KeyTable.Media.Any(m => m.Name == x.Shortcut)))
             {
-                Info.Text = Core.Shortcut.Show(shortcut) + " 전송을 마쳤습니다. 기능이 실행되면 '잘 됩니다'를 누르세요. 입력이 감지되면 자동으로 넘어갑니다.";
+                hint.Text = "미디어 키는 입력이 감지되지 않을 수 있습니다. 기능이 모두 실행되면 '잘 됩니다'를 누르세요.";
                 AddButton("잘 됩니다");
             }
             AddButton("나중에 확인", isCancel: true);
+            Body.Children.Add(hint);
+            Show(null);
         }
 
-        // true면 다른 곳에 전달하지 않음
-        public bool Press(KeyPress k)
+        void Show(string extra)
         {
-            if (!k.IsRepeat)
+            Info.Text = string.Join("\n", list.Select((x, i) => (done[i] ? "✓ " : "○ ") + x.Place + ": " + Core.Shortcut.Show(x.Shortcut)));
+            if (extra != null) hint.Text = extra;
+        }
+
+        // 기다리던 입력이면 true
+        public bool Press(string name, bool escape)
+        {
+            int i = Enumerable.Range(0, list.Count).Where(n => !done[n] && list[n].Shortcut == name).DefaultIfEmpty(-1).First();
+            if (i >= 0)
             {
-                if (k.Name == Expected) { Result = Confirmed; Dispatcher.BeginInvoke(new Action(Close)); }
-                else if (k.VirtualKey == 0x1B && k.Mods == 0) Dispatcher.BeginInvoke(new Action(Close));
-                else Info.Text = (k.Name == null ? "알 수 없는 키" : Core.Shortcut.Show(k.Name)) + " 입력이 들어왔습니다. 기대한 값은 " + Core.Shortcut.Show(Expected) + "입니다. 맞게 조작했는데도 이렇게 나오면 다른 키나 노브 동작이 바뀌었을 수 있으니 나머지도 확인해 주세요.";
+                done[i] = true; Show("누른 값이 맞으면 ✓로 바뀝니다.");
+                if (done.All(x => x)) { Result = Confirmed; Dispatcher.BeginInvoke(new Action(Close)); }
+                return true;
             }
-            return !k.IsMedia; // 볼륨 같은 기능은 실제로 실행되게 둔다.
+            if (list.Any(x => x.Shortcut == name)) return false; // 이미 확인한 것
+            if (escape) Dispatcher.BeginInvoke(new Action(Close));
+            else Show((name == null ? "알 수 없는 키" : Core.Shortcut.Show(name)) + " 입력이 들어왔습니다. 맞게 눌렀는데도 이렇게 나오면 다른 자리에 저장됐을 수 있으니 나머지 키도 확인해 주세요.");
+            return false;
+        }
+    }
+
+    // 아이콘을 고르는 창. 누르면 바로 정해진다.
+    sealed class IconDialog : Dialog
+    {
+        const string UseText = "글자로 쓰기";
+        public readonly TextBox Search = new TextBox { Width = 170, Padding = new Thickness(3) }, Letters = new TextBox { Width = 90, Padding = new Thickness(3) };
+        public readonly StackPanel Page = new StackPanel { Margin = new Thickness(4) };
+        readonly ScrollViewer scroll = new ScrollViewer { Height = 270, Margin = new Thickness(0, 0, 0, 10), BorderThickness = new Thickness(1), BorderBrush = Ui.Gray(0.75) };
+        readonly Button use;
+        readonly Cell cell;
+        string picked;
+
+        public IconDialog(Cell c) : base("아이콘 고르기", "'자동으로'를 고르면 설명에 맞춰 따라 바뀝니다.")
+        {
+            cell = c;
+            var auto = Ui.Push("자동으로", () => Done("")); var none = Ui.Push("없음", () => Done("none"));
+            auto.Margin = none.Margin = new Thickness(8, 0, 0, 0);
+            Body.Children.Add(Ui.Row("찾기", Search, auto, none));
+            scroll.Content = Page; Body.Children.Add(scroll);
+            Body.Children.Add(Ui.Line(new TextBlock { Text = $"이모지나 글자 ({Icons.MaxText}자까지)", Width = 170, VerticalAlignment = VerticalAlignment.Center }, Letters));
+            use = AddButton(UseText, isDefault: true); AddButton("취소", isCancel: true);
+            var now = Icons.Of(c); if (now != null && now.Def == null) Letters.Text = now.Text;
+            use.IsEnabled = Typed.Length > 0;
+            Search.TextChanged += (s, e) => Fill();
+            Letters.TextChanged += (s, e) => use.IsEnabled = Typed.Length > 0;
+            Loaded += (s, e) => Search.Focus();
+            Fill();
+        }
+
+        // Cell.Icon에 넣을 값. 취소하면 null
+        public string Pick() { return Run() == UseText ? "text:" + Typed : picked; }
+
+        string Typed { get { return Icons.Clip(Letters.Text.Trim()); } }
+        void Done(string s) { picked = s; Close(); }
+
+        void Fill()
+        {
+            string q = Search.Text.Trim();
+            Page.Children.Clear();
+            if (q.Length > 0)
+            {
+                var found = Icons.Search(q);
+                Add(found.Count == 0 ? "맞는 아이콘이 없습니다. 아래에 글자로 적을 수 있습니다." : "찾은 아이콘", found);
+            }
+            else
+            {
+                var best = Icons.Suggest(new Cell(cell.Shortcut, cell.Label)).Take(9).ToList();
+                if (best.Count > 0) Add("추천", best);
+                foreach (var g in IconTable.Icons.GroupBy(d => d.Category)) Add(g.Key, g);
+            }
+            scroll.ScrollToTop();
+        }
+
+        void Add(string title, IEnumerable<IconDef> icons)
+        {
+            Page.Children.Add(new TextBlock { Text = title, FontSize = 11, Foreground = SystemColors.GrayTextBrush, Margin = new Thickness(4, 4, 0, 2) });
+            var wrap = new WrapPanel();
+            foreach (var d in icons)
+            {
+                string name = d.Name;
+                var b = Ui.Flat(new IconView { Def = d, Width = 22, Height = 22 });
+                b.ToolTip = d.Title; b.Padding = new Thickness(8);
+                if (name == cell.Icon) b.Background = Ui.Rgb(0x3B82F6, 0.35);
+                b.Click += (s, e) => Done(name);
+                wrap.Children.Add(b);
+            }
+            Page.Children.Add(wrap);
+        }
+    }
+
+    // 어느 키패드인지 정하는 창. 뺐다가 다시 꽂은 키패드를 찾는다.
+    sealed class PortDialog : Dialog
+    {
+        const string UseThis = "지금 꽂힌 키패드입니다";
+        readonly Func<string, string> ownerOf;
+        readonly Button use;
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        readonly TextBlock state = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        List<string> before = KeypadHid.Ports();
+        string found;
+
+        public PortDialog(string name, Func<string, string> owner) : base((name.Length == 0 ? "이 창" : $"'{name}'") + "의 키패드를 뺐다가 다시 꽂아 주세요",
+            "키패드에 고유 번호가 없어서 꽂힌 USB 포트로 구분합니다. 다시 꽂으면 자동으로 넘어갑니다. 키패드 하나만 꽂혀 있으면 아래 버튼을 눌러도 됩니다.")
+        {
+            ownerOf = owner; Body.Children.Add(state);
+            use = AddButton(UseThis); AddButton("취소", isCancel: true);
+            Show(0);
+            timer.Tick += (s, e) => Poll();
+        }
+
+        // 고른 포트. 취소하면 null
+        public string Pick()
+        {
+            timer.Start();
+            string r; try { r = Run(); } finally { timer.Stop(); }
+            if (found != null) return found;
+            var now = KeypadHid.Ports();
+            return r == UseThis && now.Count == 1 ? now[0] : null;
+        }
+
+        void Poll()
+        {
+            var now = KeypadHid.Ports(); var added = now.Except(before).ToList();
+            if (found != null || now.Count == before.Count && added.Count == 0) return;
+            before = now;
+            if (added.Count == 1) { found = added[0]; Close(); } else Show(added.Count);
+        }
+
+        void Show(int added)
+        {
+            string t = $"지금 꽂힌 키패드: {before.Count}개", who = before.Count == 1 ? ownerOf(before[0]) : null;
+            if (added > 1) t += "\n여러 개가 한꺼번에 꽂혔습니다. 하나만 뺐다가 다시 꽂아 주세요.";
+            if (who != null) t += $"\n이 포트는 지금 '{who}' 창에 지정되어 있습니다. 계속하면 이 창으로 바뀝니다.";
+            state.Text = t; use.IsEnabled = before.Count == 1;
         }
     }
 
@@ -179,8 +264,8 @@ namespace Keypad.App
             foreach (var s in KnobSides) foreach (var n in SideNames) s.Items.Add(n);
             var stage = new Border { Height = 170, Child = preview };
             Body.Children.Add(stage); Body.Children.Add(Preset);
-            Body.Children.Add(Row("키 가로", Columns, new TextBlock { Text = "세로", Width = 40, VerticalAlignment = VerticalAlignment.Center }, Rows));
-            Body.Children.Add(Row("노브 개수", Count)); Body.Children.Add(Row("위치 1~3", KnobSides));
+            Body.Children.Add(Ui.Row("키 가로", Columns, new TextBlock { Text = "세로", Width = 40, VerticalAlignment = VerticalAlignment.Center }, Rows));
+            Body.Children.Add(Ui.Row("노브 개수", Count)); Body.Children.Add(Ui.Row("위치 1~3", KnobSides));
             var ids = new StackPanel { Orientation = Orientation.Horizontal }; ids.Children.Add(Custom); ids.Children.Add(Ids);
             Body.Children.Add(ids); Body.Children.Add(message);
             Save = AddButton("저장", isDefault: true); AddButton("취소", isCancel: true);

@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Keypad.Core;
+
+namespace Keypad.App
+{
+    // 칸 하나를 고치는 창. 고치는 내용은 배열 창에 바로 보이고, 닫을 때 파일에 저장한다.
+    sealed class EditorWindow : Callout
+    {
+        static readonly string[] colorNames = new[] { "", "none" }.Concat(CellColor.All.Select(c => c.Name)).ToArray();
+
+        public readonly TextBox Note = new TextBox { Width = 210, Padding = new Thickness(3) };
+        public readonly Recorder Recorder = new Recorder { Width = 210, Padding = new Thickness(3) };
+        public readonly ComboBox Picker = new ComboBox { Width = 210 };
+        public readonly TextBlock IconText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        public readonly Button IconButton;
+        public readonly List<Button> Swatches = new List<Button>();
+        readonly IconView iconView = new IconView { Width = 17, Height = 17, Margin = new Thickness(0, 0, 6, 0) };
+        readonly TextBlock status = new TextBlock { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 10) };
+        readonly Controller app;
+        readonly PadWindow owner;
+        readonly int index;
+        readonly Cell old;
+        string untouched, icon, color;
+
+        public EditorWindow(Controller c, PadWindow w, int i, string place) : base(w, 280, i)
+        {
+            app = c; owner = w; index = i; old = w.View.Pad.Cells[i];
+            untouched = old.Label; icon = old.Icon; color = old.Color;
+            Note.Text = old.Label; Recorder.Shortcut = old.Shortcut;
+
+            Picker.Items.Add("볼륨·미디어·확대/축소 고르기");
+            foreach (var m in KeyTable.Media) Picker.Items.Add(new ComboBoxItem { Content = m.Title, Tag = new Cell(m.Name, m.Title) });
+            Picker.Items.Add(new Separator());
+            foreach (var z in Controller.ZoomKnob) Picker.Items.Add(new ComboBoxItem { Content = z.Label, Tag = z });
+            Picker.SelectedIndex = 0;
+
+            IconButton = new Button { Content = Ui.Line(iconView, IconText), Width = 210, Padding = new Thickness(6, 3, 6, 3) };
+            IconButton.Click += (s, e) => PickIcon();
+
+            Body.Children.Add(new TextBlock { Text = place, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 10) });
+            Body.Children.Add(Ui.Row("설명", Note));
+            Body.Children.Add(Ui.Row("아이콘", IconButton));
+            if (i < PadGrid.MaxKeys)
+            {
+                var line = Ui.Row("묶음 색");
+                foreach (var name in colorNames)
+                {
+                    var b = Ui.Flat(new Swatch()); string pick = name; var known = CellColor.All.FirstOrDefault(x => x.Name == name);
+                    b.ToolTip = name.Length == 0 ? "자동: 같은 단어로 시작하는 키끼리 같은 색" : known == null ? "없음" : known.Title;
+                    b.Padding = new Thickness(1); b.Tag = name;
+                    b.Click += (s, e) => { color = pick; Update(); };
+                    Swatches.Add(b); line.Children.Add(b);
+                }
+                Body.Children.Add(line);
+            }
+            Body.Children.Add(Ui.Row("단축키", Recorder));
+            Body.Children.Add(Ui.Row("", Picker));
+            Recorder.ToolTip = "이 칸을 선택하고 단축키를 누르세요";
+            Body.Children.Add(status);
+
+            var cancel = Ui.Push("취소", () => Finish(false)); var ok = Ui.Push("완료", () => Finish(true));
+            cancel.IsCancel = true; ok.IsDefault = true; cancel.MinWidth = ok.MinWidth = 76; ok.Margin = new Thickness(8, 0, 0, 0);
+            var buttons = Ui.Line(cancel, ok); buttons.HorizontalAlignment = HorizontalAlignment.Right;
+            Body.Children.Add(buttons);
+
+            Note.TextChanged += (s, e) => Update();
+            Recorder.TextChanged += (s, e) => Update();
+            Picker.SelectionChanged += (s, e) =>
+            {
+                var item = Picker.SelectedItem as ComboBoxItem; if (item == null) return;
+                var v = (Cell)item.Tag;
+                Recorder.Shortcut = v.Shortcut;
+                // 설명을 아직 고치지 않았으면 새 기능 이름으로 채운다.
+                if (Note.Text == untouched) { untouched = v.Label; Note.Text = v.Label; }
+                Controller.Later(() => Picker.SelectedIndex = 0); // 같은 것을 다시 고를 수 있게
+            };
+        }
+
+        Cell Now { get { return new Cell(Recorder.Shortcut, Note.Text, icon, color); } }
+
+        public void Open()
+        {
+            owner.View.Selected = index; Update();
+            Show(); Activate();
+            Note.Focus(); Note.SelectAll();
+        }
+
+        public void Finish(bool save)
+        {
+            if (app.Editor != this) return;
+            var now = save ? Now : old;
+            app.Editor = null; CloseNow();
+            owner.View.Selected = -1;
+            owner.Apply(index, now, old);
+            if (owner.View.Editing) owner.Activate();
+        }
+        protected override void Dismiss() { Finish(false); }
+
+        void Update()
+        {
+            if (app.Editor != this) return;
+            var c = Now;
+            owner.View.Pad.Cells[index] = c; owner.Changed();
+            var pick = Icons.Of(c); string auto = icon.Length == 0 ? "자동: " : "";
+            iconView.Def = pick == null ? null : pick.Def;
+            IconText.Text = pick == null ? auto + "없음" : pick.Def != null ? auto + pick.Def.Title : "글자: " + pick.Text;
+            foreach (var b in Swatches)
+            {
+                var l = owner.View.Pad.Clone(); string name = (string)b.Tag;
+                l.Cells[index] = new Cell(c.Shortcut, c.Label, c.Icon, name);
+                ((Swatch)b.Content).Set(name, CellColor.ForKeys(l)[index], name == color);
+            }
+            bool warn;
+            status.Text = owner.Status(index, out warn); status.ToolTip = status.Text;
+            status.Foreground = warn ? Ui.Warn : SystemColors.GrayTextBrush;
+        }
+
+        void PickIcon()
+        {
+            string s = new IconDialog(Now).Pick();
+            if (s != null) { icon = s; Update(); }
+            Activate();
+        }
+
+        // 묶음 색을 고르는 동그라미
+        sealed class Swatch : FrameworkElement
+        {
+            string name = ""; CellColor fill; bool on;
+            public Swatch() { Width = Height = 23; }
+            public void Set(string n, CellColor c, bool selected) { name = n; fill = c; on = selected; InvalidateVisual(); }
+            protected override void OnRender(DrawingContext c)
+            {
+                var center = new Point(11.5, 11.5);
+                c.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 23, 23)); // 모서리도 눌리게
+                c.DrawEllipse(fill == null ? Ui.Gray(0.4) : Ui.Rgb(fill.Rgb), null, center, 8, 8);
+                var inside = new Rect(6, 6, 11, 11);
+                if (name.Length == 0) Ui.Shape(c, IconTable.Wand, inside, 11, Brushes.White);
+                if (name == "none") Ui.Shape(c, "M6 6l12 12M18 6l-12 12", inside, 9, Brushes.White);
+                if (on) c.DrawEllipse(null, new Pen(SystemColors.WindowTextBrush, 2), center, 10.5, 10.5);
+            }
+        }
+    }
+
+    // 누른 단축키를 기록하는 칸
+    sealed class Recorder : TextBox
+    {
+        string shortcut = "";
+        public Recorder() { IsReadOnly = true; IsReadOnlyCaretVisible = false; Cursor = Cursors.Hand; InputMethod.SetIsInputMethodEnabled(this, false); }
+
+        public string Shortcut { get { return shortcut; } set { shortcut = value ?? ""; Text = Core.Shortcut.Show(shortcut); } }
+
+        // true면 이 칸이 처리한 것
+        public bool Record(KeyPress k)
+        {
+            if (k.Mods == 0 && (k.VirtualKey == 0x0D || k.VirtualKey == 0x09 || k.VirtualKey == 0x1B)) return false; // Enter, Tab, Esc는 편집창 조작용
+            if (k.Mods == 0 && k.VirtualKey == 0x08) Shortcut = "";
+            else if (k.Name != null) Shortcut = k.Name;
+            else System.Media.SystemSounds.Beep.Play();
+            return true;
+        }
+    }
+}

@@ -18,27 +18,25 @@ namespace Keypad.App
             if (args.Length == 2 && args[0] == "--diagnose") { File.WriteAllText(args[1], KeypadHid.Diagnose()); return 0; }
             if (args.Length == 2 && args[0] == "--self-test") return SelfTest.Run(Path.GetFullPath(args[1]));
 
-            // 이미 떠 있으면 그 창을 앞으로 가져온다.
+            // 이미 떠 있으면 그 창들을 앞으로 가져온다.
             bool first;
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeypadOverlay.Show", out first))
             {
                 if (!first) { show.Set(); return 0; }
                 string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KeypadOverlay");
                 Directory.CreateDirectory(folder);
-                string config = Path.Combine(folder, "keys.json");
-                if (!File.Exists(config)) File.WriteAllText(config, DefaultConfig());
-
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                var w = new Overlay(config, new Prefs(Path.Combine(folder, "window.txt")));
-                var wait = ThreadPool.RegisterWaitForSingleObject(show, (s, t) => w.Dispatcher.BeginInvoke(new Action(() => w.Activate())), null, -1, false);
-                w.Show();
+                var c = new Controller(folder);
+                var wait = ThreadPool.RegisterWaitForSingleObject(show, (s, t) => app.Dispatcher.BeginInvoke(new Action(c.ShowAll)), null, -1, false);
+                c.Start();
                 int code = app.Run();
                 wait.Unregister(null);
                 return code;
             }
         }
 
-        public static string DefaultConfig()
+        // 그림을 만들 때 쓰는 예시 배열
+        static string DefaultConfig()
         {
             using (var r = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("keys.default.json"))) return r.ReadToEnd();
         }

@@ -2,13 +2,17 @@
 
 예시는 [keys.example.json](../shared/keys.example.json)입니다. macOS에서는 `~/Library/Application Support/KeypadOverlay/keys.json`에 저장됩니다.
 
-- `version`: 현재 2
-- `keys`: 윗줄 왼쪽부터 6개
-- `knob`: 왼쪽 돌리기, 누르기, 오른쪽 돌리기 순서로 3개
+- `version`: 현재 3
+- `layout`: 키패드 배열
+  - `columns`, `rows`: 키의 가로·세로 칸 수. 각각 1~6이고, 곱해서 12까지
+  - `knobs`: 노브마다 위치 하나씩(`left`, `right`, `top`, `bottom`). 3개까지이며, 순서가 키패드의 노브 번호
+  - `keyIds`: 키 번호를 직접 지정할 때만 적음. 왼쪽 위부터 차례로 1~12를 겹치지 않게 칸 수만큼
+- `keys`: 왼쪽 위부터 차례로. 배열보다 많으면 숨은 칸의 내용으로 보관
+- `knobs`: 노브마다 왼쪽 돌리기, 누르기, 오른쪽 돌리기 순서로 3개씩. 배열보다 많으면 숨은 노브의 내용으로 보관
 - 각 항목: `shortcut`(단축키), `label`(설명)
 
 단축키는 `ctrl+alt+s`처럼 쓰거나 `volume_up` 같은 미디어 키 이름을 씁니다. 보조키는 `ctrl`, `alt`, `shift`, `cmd` 순서로 저장합니다. 쓸 수 있는 이름은 [keycodes.json](../shared/keycodes.json)에 있습니다.
 
 화면에는 OS에 맞게 보여 줍니다. 예를 들어 `ctrl+alt+s`는 macOS에서 `⌃⌥S`입니다.
 
-macOS 앱은 `version`이 없는 예전 형식(`["⌃⌥S", "설명"]`)도 읽고, 다음에 저장할 때 새 형식으로 바꿉니다. 새 형식으로 바뀐 파일은 1.0 버전에서 읽을 수 없습니다.
+macOS 앱은 버전 2와 `version`이 없는 예전 형식(`["⌃⌥S", "설명"]`)도 읽고, 다음에 저장할 때 새 형식으로 바꿉니다. 예전 형식은 3×2에 오른쪽 노브 1개로 읽습니다. 새 형식으로 바뀐 파일은 1.1 이하 버전에서 읽을 수 없습니다.

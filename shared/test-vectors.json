@@ -193,6 +193,138 @@
         "030d12b6",
         "03aaaa"
       ]
+    },
+    {
+      "control": "key7",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03071101",
+        "03071101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key8",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03081101",
+        "03081101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key9",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03091101",
+        "03091101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key10",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030a1101",
+        "030a1101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key11",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030b1101",
+        "030b1101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "key12",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "030c1101",
+        "030c1101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob2_left",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03101101",
+        "03101101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob2_press",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03111101",
+        "03111101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob2_right",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03121101",
+        "03121101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob3_left",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03131101",
+        "03131101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob3_press",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03141101",
+        "03141101010809",
+        "03aaaa"
+      ]
+    },
+    {
+      "control": "knob3_right",
+      "shortcut": "cmd+f",
+      "packets": [
+        "00",
+        "03fe010101",
+        "03151101",
+        "03151101010809",
+        "03aaaa"
+      ]
     }
   ],
   "invalid": [

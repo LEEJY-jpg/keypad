@@ -20,13 +20,13 @@ final class CoreTests: XCTestCase {
 
   func testVectors() throws {
     let j = try json("test-vectors.json"), size = try XCTUnwrap(j["packetSize"] as? Int)
-    let controls = ["key1", "key2", "key3", "key4", "key5", "key6", "knob_left", "knob_press", "knob_right"]
+    let controls = (1...12).map { "key\($0)" } + ["knob", "knob2", "knob3"].flatMap { k in ["left", "press", "right"].map { "\(k)_\($0)" } }
     let vectors = try XCTUnwrap(j["vectors"] as? [[String: Any]])
     XCTAssertFalse(vectors.isEmpty)
     for v in vectors {
       let name = v["shortcut"] as! String, key = try XCTUnwrap(controls.firstIndex(of: v["control"] as! String))
       let want = (v["packets"] as! [String]).map { p in hex(p) + [UInt8](repeating: 0, count: size - p.count / 2) }
-      XCTAssertEqual(packets(key: key, shortcut: try XCTUnwrap(Shortcut(neutral: name))), want, name)
+      XCTAssertEqual(packets(id: key + 1, shortcut: try XCTUnwrap(Shortcut(neutral: name))), want, name)
     }
     for s in j["invalid"] as! [String] { XCTAssertNil(Shortcut(neutral: s), s) }
   }
@@ -42,22 +42,66 @@ final class CoreTests: XCTestCase {
     for m in mediaTable { XCTAssertEqual(Shortcut(display: m.symbol)?.neutral, m.name); XCTAssertEqual(Shortcut(neutral: m.name)?.display, m.symbol) }
   }
 
-  func testOldSettingsAreReadAndSavedAsVersion2() throws {
-    let oldest = #"{"keys":[["⌃⌥S","동기화"],["메모"]],"knob":["확대","원래대로","축소"]}"#
-    let a = try JSONDecoder().decode(Layout.self, from: Data(oldest.utf8))
-    XCTAssertEqual(a.knob, [["⌘Num+", "확대"], ["⌘Num0", "원래대로"], ["⌘Num-", "축소"]])
-    let old = #"{"keys":[["⌃⌥S","동기화"]],"knob":[["볼륨-","내리기"]]}"#
-    XCTAssertEqual(try JSONDecoder().decode(Layout.self, from: Data(old.utf8)).knob, [["볼륨-", "내리기"]])
+  private func decode(_ s: String) throws -> Layout { try JSONDecoder().decode(Layout.self, from: Data(s.utf8)) }
+
+  func testOldSettingsAreReadAndSavedAsVersion3() throws {
+    let a = try decode(#"{"keys":[["⌃⌥S","동기화"],["메모"]],"knob":["확대","원래대로","축소"]}"#)
+    XCTAssertEqual(a.grid, Grid(columns: 3, rows: 2, knobs: [.right]))
+    XCTAssertEqual(a.knobs[0], [["⌘Num+", "확대"], ["⌘Num0", "원래대로"], ["⌘Num-", "축소"]])
+    XCTAssertEqual(Array(a.keys.prefix(3)), [["⌃⌥S", "동기화"], ["메모", ""], ["", ""]])
+    XCTAssertEqual(try decode(#"{"keys":[["⌃⌥S","동기화"]],"knob":[["볼륨-","내리기"]]}"#).knobs[0][0], ["볼륨-", "내리기"])
+    let v2 = try decode(#"{"version":2,"keys":[{"shortcut":"ctrl+alt+s","label":"동기화"}],"knob":[{"shortcut":"volume_down","label":"내리기"}]}"#)
+    XCTAssertEqual(v2.keys[0], ["⌃⌥S", "동기화"]); XCTAssertEqual(v2.knobs[0][0], ["볼륨-", "내리기"])
     let out = try JSONEncoder().encode(a), text = String(decoding: out, as: UTF8.self)
-    XCTAssertTrue(text.contains("ctrl+alt+s") && text.contains("cmd+num_plus") && text.contains("메모"), text)
-    let b = try JSONDecoder().decode(Layout.self, from: out)
-    XCTAssertEqual(b.keys, [["⌃⌥S", "동기화"], ["메모", ""]]); XCTAssertEqual(b.knob, a.knob)
-    XCTAssertThrowsError(try JSONDecoder().decode(Layout.self, from: Data(#"{"version":3,"keys":[],"knob":[]}"#.utf8)))
+    XCTAssertTrue(text.contains("ctrl+alt+s") && text.contains("cmd+num_plus") && text.contains("\"version\":3"), text)
+    XCTAssertEqual(try JSONDecoder().decode(Layout.self, from: out), a)
+  }
+
+  func testBadSettingsAreRejected() {
+    for l in [#"{"columns":4,"rows":4,"knobs":[]}"#, #"{"columns":0,"rows":2,"knobs":[]}"#, #"{"columns":2,"rows":1,"knobs":["middle"]}"#,
+              #"{"columns":2,"rows":1,"knobs":["left","left","left","left"]}"#, #"{"columns":2,"rows":1,"knobs":[],"keyIds":[1,1]}"#,
+              #"{"columns":2,"rows":1,"knobs":[],"keyIds":[1]}"#, #"{"columns":2,"rows":1,"knobs":[],"keyIds":[1,13]}"#] {
+      XCTAssertThrowsError(try decode(#"{"version":3,"layout":\#(l),"keys":[],"knobs":[]}"#), l)
+    }
+    XCTAssertThrowsError(try decode(#"{"version":4,"keys":[],"knobs":[]}"#))
+  }
+
+  func testShrinkingKeepsHiddenEntries() throws {
+    var l = Layout(grid: Grid(columns: 4, rows: 3, knobs: [.left, .top]), keys: [], knobs: [])
+    l[11] = ["⌘F", "찾기"]; l[Layout.knobIndex(1, 2)] = ["음소거", "조용히"]
+    l.grid = Grid(columns: 1, rows: 1, knobs: [])
+    XCTAssertEqual(l.visible, [0])
+    let back = try JSONDecoder().decode(Layout.self, from: JSONEncoder().encode(l))
+    XCTAssertEqual(back, l); XCTAssertEqual(back[11], ["⌘F", "찾기"]); XCTAssertEqual(back.knobs[1][2], ["음소거", "조용히"])
+  }
+
+  func testDeviceIDs() {
+    var l = Layout(grid: Grid(columns: 2, rows: 1, knobs: [.left, .left, .left], keyIds: [2, 1]), keys: [], knobs: [])
+    XCTAssertEqual(l.visible.map(l.deviceID), [2, 1] + Array(13...21))
+    l.grid.keyIds = nil
+    XCTAssertEqual([0, 1].map(l.deviceID), [1, 2])
+  }
+
+  // 가능한 모든 배열에서 칸이 창 안에 있고 서로 겹치지 않아야 한다.
+  func testGeometryOfEveryGrid() {
+    XCTAssertEqual(Geometry(Grid()).size, CGSize(width: 268, height: 104))
+    var sides: [[KnobSide]] = [[]], all: [[KnobSide]] = [[]]
+    for _ in 0..<Grid.maxKnobs { sides = sides.flatMap { s in KnobSide.allCases.map { s + [$0] } }; all += sides }
+    var checked = 0
+    for c in 1...Grid.maxSide { for r in 1...Grid.maxSide where c * r <= Grid.maxKeys { for k in all {
+      let g = Geometry(Grid(columns: c, rows: r, knobs: k)), frames = g.keys + g.panels
+      let inside = CGRect(origin: .zero, size: g.size).insetBy(dx: 7.99, dy: 7.99)
+      var ok = g.keys.count == c * r && g.panels.count == k.count && frames.allSatisfy(inside.contains)
+      for i in frames.indices { for j in frames.indices where j > i { let x = frames[i].intersection(frames[j]); if !x.isNull && x.width > 0.01 && x.height > 0.01 { ok = false } } }
+      for (p, a) in zip(g.panels, g.actions) { ok = ok && a.count == 3 && a.allSatisfy { p.insetBy(dx: -0.01, dy: -0.01).contains($0) && $0.height >= 15 && $0.width >= 45 } }
+      XCTAssertTrue(ok, "\(c)x\(r) \(k)"); checked += 1
+    } } }
+    XCTAssertGreaterThan(checked, 1000)
   }
 
   func testExampleSettings() throws {
     let l = try JSONDecoder().decode(Layout.self, from: Data(contentsOf: shared.appendingPathComponent("keys.example.json")))
-    XCTAssertEqual(l.keys.count, 6); XCTAssertEqual(l.knob.count, 3)
-    for (i, e) in (l.keys + l.knob).enumerated() { XCTAssertNotNil(packets(key: i, shortcut: e[0]), e[0]) }
+    XCTAssertEqual(l.visible.count, 9)
+    for i in l.visible { XCTAssertNotNil(packets(id: l.deviceID(i), shortcut: l[i][0]), l[i][0]) }
   }
 }

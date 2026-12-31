@@ -5,7 +5,6 @@ let ud = UserDefaults.standard
 // KEYPAD_CFG로 다른 설정 파일을 지정할 수 있다(시험용).
 var configURL = ProcessInfo.processInfo.environment["KEYPAD_CFG"].map { URL(fileURLWithPath: $0) }
   ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/KeypadOverlay/keys.json")
-let places = ["윗줄 왼쪽 키", "윗줄 가운데 키", "윗줄 오른쪽 키", "아랫줄 왼쪽 키", "아랫줄 가운데 키", "아랫줄 오른쪽 키", "노브 왼쪽으로 돌리기", "노브 누르기", "노브 오른쪽으로 돌리기"]
 let zoomKnob = [["⌘Num+", "↺ 확대"], ["⌘Num0", "● 원래대로"], ["⌘Num-", "↻ 축소"]]
 
 final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
@@ -29,7 +28,7 @@ final class App: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ n: Notification) {
     pad.load()
     let v = NSScreen.main!.visibleFrame, f = CGFloat(scale) / 100
-    let sz = NSSize(width: base.width * f, height: base.height * f)
+    let base = pad.geo.size, sz = NSSize(width: base.width * f, height: base.height * f)
     win = KeyPanel(contentRect: NSRect(x: v.maxX - sz.width - 20, y: v.minY + 20, width: sz.width, height: sz.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     win.hidesOnDeactivate = false; applyLevel()
     win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
@@ -81,7 +80,7 @@ final class App: NSObject, NSApplicationDelegate {
   }
   func setEditing(_ on: Bool) {
     if on {
-      pad.load()
+      pad.load(); fit()
       guard pad.valid else { NSSound.beep(); return }
       NSApp.activate(ignoringOtherApps: true); win.makeKeyAndOrderFront(nil)
     }
@@ -99,30 +98,54 @@ final class App: NSObject, NSApplicationDelegate {
     let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     try enc.encode(pad.layout_).write(to: configURL, options: .atomic)
   }
-  @objc func restoreKnob() {
+  // 배열이나 크기에 맞춰 창 크기를 바꾼다. 오른쪽 아래를 기준으로 하고 화면 밖으로 나가지 않게 한다.
+  func fit() {
+    let f = CGFloat(scale) / 100, o = win.frame, w = pad.geo.size.width * f, h = pad.geo.size.height * f
+    guard abs(o.width - w) > 0.5 || abs(o.height - h) > 0.5 else { return }
+    var r = NSRect(x: o.maxX - w, y: o.minY, width: w, height: h)
+    if let v = (win.screen ?? NSScreen.main)?.visibleFrame {
+      r.origin.x = max(v.minX, min(r.minX, v.maxX - w)); r.origin.y = max(v.minY, min(r.minY, v.maxY - h))
+    }
+    win.setFrame(r, display: true); pad.needsDisplay = true
+  }
+  @objc func editLayout() {
     guard NSApp.modalWindow == nil else { return }
-    pad.load(); guard pad.valid else { NSSound.beep(); return }
+    pad.load(); fit(); guard pad.valid else { NSSound.beep(); return }
     NSApp.activate(ignoringOtherApps: true)
-    let a = NSAlert(); a.messageText = "노브를 확대/축소로 되돌릴까요?"
-    a.informativeText = "키패드에 저장된 노브 동작 세 개를 바꿉니다.\n왼쪽으로 돌리기: 확대\n누르기: 원래 크기\n오른쪽으로 돌리기: 축소\n키 6개는 그대로입니다."
+    let before = pad.layout_
+    if let g = LayoutDialog(before).run() {
+      pad.layout_.grid = g
+      do { try save() } catch { pad.layout_ = before; NSAlert(error: error).runModal() }
+      fit(); pad.needsDisplay = true
+    }
+    if pad.editing { win.makeKeyAndOrderFront(nil) }
+  }
+  @objc func restoreKnob(_ item: NSMenuItem) {
+    let n = item.tag
+    guard NSApp.modalWindow == nil else { return }
+    pad.load(); fit(); guard pad.valid, pad.layout_.grid.knobs.indices.contains(n) else { NSSound.beep(); return }
+    let name = pad.layout_.grid.knobs.count > 1 ? "노브 \(n + 1)" : "노브"
+    NSApp.activate(ignoringOtherApps: true)
+    let a = NSAlert(); a.messageText = "\(name): 확대/축소로 되돌릴까요?"
+    a.informativeText = "키패드에 저장된 이 노브의 동작 세 개를 바꿉니다.\n왼쪽으로 돌리기: 확대\n누르기: 원래 크기\n오른쪽으로 돌리기: 축소\n다른 키는 그대로입니다."
     a.addButton(withTitle: "되돌리기"); a.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
     guard a.runModal() == .alertFirstButtonReturn else { return }
-    do { try sendToPad((0..<3).flatMap { packets(key: 6 + $0, shortcut: zoomKnob[$0][0])! }) }
+    do { try sendToPad((0..<3).flatMap { packets(id: Layout.knobIndex(n, $0) + 1, shortcut: zoomKnob[$0][0])! }) }
     catch { fail("노브를 되돌리지 못했습니다", error.localizedDescription + "\n일부만 바뀌었을 수 있으니 연결을 확인하고 다시 시도해 주세요. 창의 표시는 바꾸지 않았습니다."); return }
-    pad.layout_.knob = zoomKnob; pad.needsDisplay = true
+    for k in 0..<3 { pad.layout_[Layout.knobIndex(n, k)] = zoomKnob[k] }; pad.needsDisplay = true
     do { try save() } catch { NSAlert(error: error).runModal(); return }
     let b = NSAlert(); b.messageText = "노브에 확대/축소를 다시 저장했습니다"; b.informativeText = "노브를 돌리고 눌러서 잘 되는지 확인해 주세요."; b.addButton(withTitle: "확인"); b.runModal()
   }
   func prompt(_ i: Int) {
     guard NSApp.modalWindow == nil else { return }
-    let isKey = i < 6, old = isKey ? pad.layout_.keys[i] : pad.layout_.knob[i - 6]
-    let a = NSAlert(); a.messageText = places[i] + " 수정"
+    let isKey = i < Grid.maxKeys, old = pad.layout_[i], place = pad.layout_.place(i)
+    let a = NSAlert(); a.messageText = place + " 수정"
     a.informativeText = "단축키 칸을 선택하고 키를 누르면 입력됩니다. 아래를 체크하지 않으면 창의 표시만 바뀝니다."
     a.addButton(withTitle: "저장"); a.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
     let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 124))
     let write = NSButton(checkboxWithTitle: "키패드에도 저장 (실제 단축키 변경)", target: nil, action: nil)
     write.frame = NSRect(x: 0, y: 0, width: 260, height: 20); box.addSubview(write)
-    let label = RecorderField(string: old.first ?? ""), note = NSTextField(string: old.count > 1 ? old[1] : "")
+    let label = RecorderField(string: old[0]), note = NSTextField(string: old[1])
     for (n, t, y) in [("설명", note, 94), ("단축키", label, 62)] as [(String, NSTextField, CGFloat)] {
       let l = NSTextField(labelWithString: n); l.frame = NSRect(x: 0, y: y + 3, width: 50, height: 18)
       t.frame = NSRect(x: 54, y: y, width: 206, height: 24); box.addSubview(l); box.addSubview(t)
@@ -131,7 +154,7 @@ final class App: NSObject, NSApplicationDelegate {
     pop.addItem(withTitle: "볼륨·미디어·확대/축소 고르기")
     for m in mediaTable { pop.addItem(withTitle: m.title); pop.lastItem!.representedObject = [m.symbol, m.title] }
     pop.menu!.addItem(.separator())
-    for (t, z) in zip(["확대", "원래 크기", "축소"], zoomKnob) { pop.addItem(withTitle: t); pop.lastItem!.representedObject = [z[0], i < 6 ? t : z[1]] }
+    for (t, z) in zip(["확대", "원래 크기", "축소"], zoomKnob) { pop.addItem(withTitle: t); pop.lastItem!.representedObject = [z[0], isKey ? t : z[1]] }
     pop.target = self; pop.action = #selector(pickMedia(_:)); box.addSubview(pop)
     pickLabel = label; pickNote = note; pickOld = note.stringValue
     label.placeholderString = "여기서 단축키를 누르세요"
@@ -140,13 +163,13 @@ final class App: NSObject, NSApplicationDelegate {
     if a.runModal() == .alertFirstButtonReturn {
       let before = pad.layout_, wrote = write.state == .on
       if wrote {
-        guard let ps = packets(key: i, shortcut: label.stringValue) else { fail("키패드에 저장할 수 없는 단축키입니다", "단축키 칸을 선택하고 원하는 키를 직접 누르거나, 미디어 키를 메뉴에서 골라 주세요. 바뀐 것은 없습니다."); return }
+        guard let ps = packets(id: pad.layout_.deviceID(i), shortcut: label.stringValue) else { fail("키패드에 저장할 수 없는 단축키입니다", "단축키 칸을 선택하고 원하는 키를 직접 누르거나, 미디어 키를 메뉴에서 골라 주세요. 바뀐 것은 없습니다."); return }
         do { try sendToPad(ps) } catch { fail("키패드에 저장하지 못했습니다", error.localizedDescription + "\n창의 표시는 바꾸지 않았습니다."); return }
       }
-      if isKey { pad.layout_.keys[i] = [label.stringValue, note.stringValue] } else { pad.layout_.knob[i - 6] = [label.stringValue, note.stringValue] }
+      pad.layout_[i] = [label.stringValue, note.stringValue]
       do { try save() } catch { pad.layout_ = before; NSAlert(error: error).runModal() }
       pad.needsDisplay = true
-      if wrote { verify(label.stringValue, places[i]) }
+      if wrote { verify(label.stringValue, place) }
     }
     if pad.editing { win.makeKeyAndOrderFront(nil) }
   }
@@ -160,11 +183,10 @@ final class App: NSObject, NSApplicationDelegate {
   }
   @objc func level(_ i: NSMenuItem) { ud.set(i.tag, forKey: "mode"); applyLevel(); win.orderFrontRegardless() }
   @objc func size(_ i: NSMenuItem) {
-    ud.set(i.tag, forKey: "scale"); let f = CGFloat(i.tag) / 100, o = win.frame, w = base.width * f, h = base.height * f
-    win.setFrame(NSRect(x: o.maxX - w, y: o.minY, width: w, height: h), display: true); pad.needsDisplay = true
+    ud.set(i.tag, forKey: "scale"); fit()
   }
   @objc func alpha(_ i: NSMenuItem) { ud.set(i.tag, forKey: "opacity"); win.alphaValue = CGFloat(i.tag) / 100 }
   @objc func edit() { NSWorkspace.shared.open([configURL], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration()) }
-  @objc func reload() { pad.load() }
+  @objc func reload() { pad.load(); fit() }
   @objc func quit() { NSApp.terminate(nil) }
 }

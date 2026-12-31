@@ -1,5 +1,12 @@
 {
-  "version": 2,
+  "version": 3,
+  "layout": {
+    "columns": 3,
+    "rows": 2,
+    "knobs": [
+      "right"
+    ]
+  },
   "keys": [
     {
       "shortcut": "cmd+z",
@@ -26,18 +33,20 @@
       "label": "주석"
     }
   ],
-  "knob": [
-    {
-      "shortcut": "volume_down",
-      "label": "볼륨 내리기"
-    },
-    {
-      "shortcut": "mute",
-      "label": "음소거"
-    },
-    {
-      "shortcut": "volume_up",
-      "label": "볼륨 올리기"
-    }
+  "knobs": [
+    [
+      {
+        "shortcut": "volume_down",
+        "label": "볼륨 내리기"
+      },
+      {
+        "shortcut": "mute",
+        "label": "음소거"
+      },
+      {
+        "shortcut": "volume_up",
+        "label": "볼륨 올리기"
+      }
+    ]
   ]
 }

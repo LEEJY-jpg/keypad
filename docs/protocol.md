@@ -25,10 +25,11 @@
 
 | 위치 | 이름 | 번호 |
 |---|---|---|
-| 윗줄 왼쪽부터 | `key1` `key2` `key3` | 1, 2, 3 |
-| 아랫줄 왼쪽부터 | `key4` `key5` `key6` | 4, 5, 6 |
-| 노브 왼쪽 / 누르기 / 오른쪽 | `knob_left` `knob_press` `knob_right` | 13, 14, 15 |
+| 왼쪽 위부터 차례로 | `key1` ~ `key12` | 1 ~ 12 |
+| 노브 1 왼쪽 / 누르기 / 오른쪽 | `knob_left` `knob_press` `knob_right` | 13, 14, 15 |
+| 노브 2 | `knob2_left` `knob2_press` `knob2_right` | 16, 17, 18 |
+| 노브 3 | `knob3_left` `knob3_press` `knob3_right` | 19, 20, 21 |
 
-실제 기기로 확인한 번호는 `key5`(5)뿐입니다.
+실제 기기로 확인한 번호는 3×2 키패드의 `key5`(5)뿐입니다. 기기에 따라 키 순서가 다를 수 있습니다.
 
 새 앱을 만들 때는 [test-vectors.json](../shared/test-vectors.json)과 결과가 같은지 먼저 시험하세요.

@@ -39,7 +39,7 @@ public struct Geometry {
 
   // 노브 칸의 모양. dial: 위에 노브, 아래에 좌우 / columns: 가로로 셋 / rows: 세로로 셋
   public enum PanelStyle { case dial, columns, rows }
-  public static func style(_ p: CGRect) -> PanelStyle { p.width >= 150 ? .columns : p.height >= 104 ? .dial : .rows }
+  public static func style(_ p: CGRect) -> PanelStyle { p.width >= 150 ? .columns : p.height >= 88 ? .dial : .rows }
 
   public init(_ g: Grid) {
     let margin: CGFloat = 8, gap: CGFloat = 6, sideWidth: CGFloat = 88, minHeight: CGFloat = 60, between: CGFloat = 4

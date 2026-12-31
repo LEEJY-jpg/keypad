@@ -56,6 +56,12 @@ func startSelfTest(_ d: App) {
     NSApp.postEvent(NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: (k << 16) | 0xA00, data2: -1)!, atStart: false)
   }
   func restore(_ n: Int = 0) { DispatchQueue.main.async { p0.restoreKnob(n) } }
+  func settingsViews() -> [NSView] { subs(d.settings.window.contentView!) }
+  // 그림으로 남길 예시 배열
+  func sample(_ g: Grid) -> Layout {
+    let keys = [Cell("⌘C", "복사"), Cell("⌘V", "붙여넣기"), Cell("⌘S", "저장"), Cell("⇧⌘R", "SVN 커밋", color: "purple"), Cell("⇧⌘4", "캡처"), Cell("⌘F", "찾기"), Cell("⌘T", "새 탭"), Cell("⌘W", "창 닫기"), Cell("⌘Z", "실행 취소"), Cell("⌘P", "인쇄"), Cell("⌘A", "전체 선택"), Cell("⌃⌥S", "")]
+    return Layout(grid: g, keys: keys, knobs: [[Cell("⌘Num-", "축소"), Cell("⌘Num0", "원래 크기"), Cell("⌘Num+", "확대")], [Cell("볼륨-", "볼륨 내리기"), Cell("음소거", "음소거"), Cell("볼륨+", "볼륨 올리기")]])
+  }
   func openLayout() { DispatchQueue.main.async { p0.editLayout() } }
   func choose(_ t: String) {  // 해당 항목이 있는 첫 메뉴에서 고른다
     guard let p = views().compactMap({ $0 as? NSPopUpButton }).first(where: { $0.itemTitles.contains(t) }) else { check("메뉴 있음: \(t)", false); return }
@@ -308,6 +314,19 @@ func startSelfTest(_ d: App) {
     { check("편집을 끝내면 함께 취소", d.fill == nil && !p0.pad.editing && file() == saved); p0.pad.layout_ = keep; try? p0.save()
       let was = file(); d.startBlank(d.infos[0]); d.startBlank(PadInfo(file: "keys-9.json")); let l = try? JSONDecoder().decode(Layout.self, from: Data(contentsOf: folder.appendingPathComponent("keys-9.json")))
       check("설정 파일이 없을 때만 빈 배열로 만듦", l?.isBlank == true && file() == was) },
+    // 키캡 색과 노브 그림
+    { p0.openSettings(); let s = settingsViews().compactMap { $0 as? NSSegmentedControl }.last!; check("키캡은 검정으로 시작", s.selectedSegment == 0 && !p0.pad.white)
+      s.selectedSegment = 1; s.sendAction(s.action, to: s.target); let saved = try? JSONDecoder().decode([PadInfo].self, from: ud.data(forKey: "pads")!)
+      check("흰 키캡 저장", p0.pad.white && saved?.first?.cap == "white"); snap(d.settings.window.contentView, "settings-cap"); d.settings.window.close()
+      p0.pad.layout_ = sample(Grid()); try? p0.save(); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); p0.setEditing(true); p0.setEditing(false); snap(p0.pad, "white-3x2")
+      d.setOpacity(30); snap(p0.pad, "white-3x2-30"); d.setOpacity(100); p0.setEditing(true); d.infos[0].sent?[3] = nil; p0.pad.selected = 1; p0.changed(); p0.pad.layoutSubtreeIfNeeded(); snap(p0.pad, "white-3x2-edit"); p0.pad.selected = nil; p0.setEditing(false)
+      p0.setWhite(false); check("다시 검정으로", !p0.pad.white && d.infos[0].cap == nil); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); snap(p0.pad, "black-3x2"); later { p0.editLayout() } },
+    { choose("4×3, 노브 2개"); snap(NSApp.modalWindow?.contentView, "layout-4x3"); press("저장") },
+    { let l = p0.pad.layout_; check("4×3에 노브 2개", l.grid == Grid(columns: 4, rows: 3, knobs: [.right, .right]) && fits() && p0.pad.geo.panels.allSatisfy { Geometry.style($0) == .dial })
+      p0.pad.layout_ = sample(l.grid); try? p0.save(); d.infos[0].sent = p0.pad.layout_.asSent; p0.changed(); snap(p0.pad, "black-4x3"); p0.setWhite(true); snap(p0.pad, "white-4x3"); p0.setWhite(false)
+      p0.setEditing(true); d.infos[0].sent?[6] = nil; p0.changed(); p0.pad.layoutSubtreeIfNeeded(); snap(p0.pad, "black-4x3-edit"); p0.setEditing(false)
+      p0.pad.layout_ = sample(Grid(columns: 3, rows: 2, knobs: [.top])); try? p0.save(); p0.setEditing(true); p0.setEditing(false); snap(p0.pad, "black-top")
+      p0.pad.layout_ = keep; try? p0.save(); d.infos[0].sent = keep.asSent; p0.changed() },
     { ud.set(80, forKey: "scale"); p0.pad.layout_.grid = Grid(columns: 1, rows: 2, knobs: []); try? p0.save(); p0.setEditing(true); p0.pad.layoutSubtreeIfNeeded()
       let b = subs(p0.pad).compactMap { $0 as? NSButton }.map(\.frame), keys = [0, 1].map(p0.pad.rect), inside = p0.pad.bounds
       check("버튼 글자가 잘리지 않음", subs(p0.pad).compactMap { $0 as? NSButton }.allSatisfy { $0.fittingSize.width <= $0.frame.width + 0.5 })

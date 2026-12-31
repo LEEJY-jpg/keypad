@@ -12,6 +12,7 @@ final class Settings: NSObject, NSWindowDelegate {
   private let keys = NSButton(checkboxWithTitle: "키에 단축키 표시", target: nil, action: nil)
   private let mode = NSPopUpButton(), which = NSPopUpButton()
   private let name = NSTextField(labelWithString: ""), shape = NSTextField(labelWithString: ""), usb = NSTextField(labelWithString: "")
+  private let cap = NSSegmentedControl(labels: ["검정", "흰색"], trackingMode: .selectOne, target: nil, action: nil)
   private let knob = NSPopUpButton(frame: .zero, pullsDown: true)
   private var portButton = NSButton(), removeButton = NSButton(), whichRow: NSGridRow!, nameRow: NSGridRow!, knobRow: NSGridRow!
   private var grid: NSGridView!, timer: Timer?, current: PadWindow?
@@ -28,6 +29,7 @@ final class Settings: NSObject, NSWindowDelegate {
     percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
     for (v, t) in Self.modes { mode.addItem(withTitle: t); mode.lastItem!.tag = v }
     mode.target = self; mode.action = #selector(pickMode); which.target = self; which.action = #selector(pickPad)
+    cap.target = self; cap.action = #selector(pickCap)
     knob.target = self; knob.action = #selector(restoreKnob(_:))
     portButton = button("다시 지정…", #selector(resetPort)); removeButton = button("이 창 없애기…", #selector(removePad))
     let line1 = NSBox(); line1.boxType = .separator
@@ -42,6 +44,7 @@ final class Settings: NSObject, NSWindowDelegate {
       [label("창"), which],
       [label("이름"), line(name, button("바꾸기…", #selector(rename)))],
       [label("배열"), line(shape, button("바꾸기…", #selector(editLayout)))],
+      [label("키캡 색"), cap],
       [label("단축키"), button("키를 눌러 채우기…", #selector(fill))],
       [label("노브"), knob],
       [label("USB"), line(usb, portButton)],
@@ -52,7 +55,7 @@ final class Settings: NSObject, NSWindowDelegate {
     for r in 0..<grid.numberOfRows { grid.row(at: r).yPlacement = .center }
     for r in [0, 6] { grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: r, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: r).xPlacement = .leading }
     grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2), verticalRange: NSRange(location: 5, length: 1)); grid.cell(atColumnIndex: 0, rowIndex: 5).xPlacement = .fill
-    whichRow = grid.row(at: 7); nameRow = grid.row(at: 8); knobRow = grid.row(at: 11)
+    whichRow = grid.row(at: 7); nameRow = grid.row(at: 8); knobRow = grid.row(at: 12)
     let box = NSView(); grid.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(grid)
     NSLayoutConstraint.activate([grid.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 22), grid.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -22),
                                  grid.topAnchor.constraint(equalTo: box.topAnchor, constant: 18), grid.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -18), box.widthAnchor.constraint(greaterThanOrEqualToConstant: 400)])
@@ -81,7 +84,7 @@ final class Settings: NSObject, NSWindowDelegate {
     which.removeAllItems()
     for i in app.infos { which.menu!.addItem(NSMenuItem(title: i.name, action: nil, keyEquivalent: "")) }
     which.selectItem(at: p.index); whichRow.isHidden = !many; nameRow.isHidden = !many; removeButton.isHidden = !many
-    name.stringValue = p.info.name
+    name.stringValue = p.info.name; cap.selectedSegment = p.pad.white ? 1 : 0
     shape.stringValue = p.pad.valid ? "키 \(g.columns)×\(g.rows), 노브 \(g.knobs.count)개" : "설정 파일을 읽지 못했습니다"
     knob.removeAllItems(); knob.addItem(withTitle: "확대/축소로 되돌리기")
     for k in g.knobs.indices { knob.addItem(withTitle: g.knobs.count == 1 ? "이 노브 되돌리기…" : "노브 \(k + 1) 되돌리기…"); knob.lastItem!.tag = k }
@@ -107,6 +110,7 @@ final class Settings: NSObject, NSWindowDelegate {
   @objc private func pickSize() { app.setScale(Self.scales[size.selectedSegment]) }
   @objc private func slide() { let v = Int((opacity.doubleValue / 5).rounded()) * 5; app.setOpacity(v); percent.stringValue = "\(v)%" }
   @objc private func pickMode() { app.setMode(mode.selectedTag()) }
+  @objc private func pickCap() { pad.setWhite(cap.selectedSegment == 1) }
   @objc private func toggleKeys() { app.setShowKeys(keys.state == .on) }
   @objc private func pickPad() { current = app.pads[which.indexOfSelectedItem]; refresh() }
 

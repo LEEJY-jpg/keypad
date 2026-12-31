@@ -5,6 +5,7 @@ private let sideNames: [(KnobSide, String)] = [(.left, "왼쪽"), (.right, "오�
 private let presets: [(String, Grid)] = [
   ("3×2, 노브 1개", Grid()),
   ("3×3, 노브 2개", Grid(columns: 3, rows: 3, knobs: [.right, .right])),
+  ("4×3, 노브 2개", Grid(columns: 4, rows: 3, knobs: [.right, .right])),
   ("4×3, 노브 3개", Grid(columns: 4, rows: 3, knobs: [.right, .right, .right])),
   ("3×4, 노브 2개", Grid(columns: 3, rows: 4, knobs: [.top, .top])),
   ("3×1, 노브 1개", Grid(columns: 3, rows: 1, knobs: [.right])),
@@ -20,7 +21,7 @@ final class LayoutDialog: NSObject, NSTextFieldDelegate {
   private let custom = NSButton(checkboxWithTitle: "키 번호 직접 지정", target: nil, action: nil)
   private let ids = NSTextField(), message = NSTextField(wrappingLabelWithString: ""), stage = NSView(), pad = Pad()
 
-  init(_ l: Layout) { layout = l; super.init(); build(); show(l.grid) }
+  init(_ l: Layout, white: Bool) { layout = l; super.init(); pad.white = white; build(); show(l.grid) }
 
   var grid: Grid {
     Grid(columns: columns.indexOfSelectedItem + 1, rows: rows.indexOfSelectedItem + 1,

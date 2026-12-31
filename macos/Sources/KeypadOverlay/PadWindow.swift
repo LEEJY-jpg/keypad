@@ -24,7 +24,7 @@ final class PadWindow: NSObject {
     win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = true
     win.isMovableByWindowBackground = true; win.contentView = pad
-    pad.backAlpha = CGFloat(app.opacity) / 100; pad.showKeys = app.showKeys
+    pad.backAlpha = CGFloat(app.opacity) / 100; pad.showKeys = app.showKeys; pad.white = info.cap == "white"
     if let s = info.origin {
       let r = NSRect(origin: NSPointFromString(s), size: sz)
       // 새 버전에서 창이 커졌거나 화면이 바뀌었어도 화면 안에 다 보이게 한다.
@@ -103,6 +103,7 @@ final class PadWindow: NSObject {
     guard NSApp.modalWindow == nil, let n = app.askName("키패드 이름", "창 위쪽과 안내에 표시됩니다.", info.name, "저장", except: index) else { return }
     info.name = n; app.refreshTitles()
   }
+  func setWhite(_ on: Bool) { info.cap = on ? "white" : nil; pad.white = on }
   @objc func resetPort() {
     guard NSApp.modalWindow == nil, choosePort() != nil else { return }
     let a = NSAlert(); a.messageText = "이 창의 키패드를 지정했습니다"; a.informativeText = "앞으로 이 USB 포트에 꽂힌 키패드에 저장합니다. 다른 포트로 옮기면 저장할 때 다시 묻습니다."; a.addButton(withTitle: "확인"); a.runModal()
@@ -163,7 +164,7 @@ final class PadWindow: NSObject {
     reload(); guard pad.valid else { NSSound.beep(); return }
     NSApp.activate(ignoringOtherApps: true)
     let before = pad.layout_
-    if let g = LayoutDialog(before).run() {
+    if let g = LayoutDialog(before, white: pad.white).run() {
       pad.layout_.grid = g
       do { try save() } catch { pad.layout_ = before; NSAlert(error: error).runModal() }
       fit(); changed()

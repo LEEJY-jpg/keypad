@@ -43,6 +43,6 @@
 | 노브 2 | `knob2_left` `knob2_press` `knob2_right` | 16, 17, 18 |
 | 노브 3 | `knob3_left` `knob3_press` `knob3_right` | 19, 20, 21 |
 
-실제 기기로 확인한 번호는 3×2 키패드의 `key5`(5)뿐입니다. 기기에 따라 키 순서가 다를 수 있습니다.
+실제 기기로 확인한 번호는 3×2 키패드의 `key3`(3)과 `key5`(5)입니다. 기기에 따라 키 순서가 다를 수 있습니다.
 
 새 앱을 만들 때는 [test-vectors.json](../shared/test-vectors.json)과 결과가 같은지 먼저 시험하세요.

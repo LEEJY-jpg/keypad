@@ -201,6 +201,17 @@ func startSelfTest(_ d: App) {
     { for c: UInt16 in [18, 19, 20, 21, 23, 22, 26, 28, 25, 29] { key(c, []) } },
     { check("편집 모드에서 눌러 열기", text().contains("아랫줄 가운데 키") && views().compactMap { $0 as? NSButton }.first { $0.title.hasPrefix("여러 키 이어서") }?.state == .on); press("취소") },
     { p0.pad.layout_ = keep; try? p0.save(); d.infos[0].sent = keep.asSent; p0.changed(); check("시험 전으로 되돌림", p0.unsent.isEmpty) },
+    // 보내지 않고 편집 끝내기
+    { p0.swap(0, 1); key(53, []) },
+    { check("보내지 않고 끝내면 알림", text().contains("2개를 아직 보내지 않았습니다") && p0.pad.editing); press("나중에") },
+    { check("나중에를 고르면 점만 남기고 끝냄", !p0.pad.editing && p0.unsent == [0, 1]); p0.setEditing(true); boom = true; later { p0.toggleEdit() } },
+    { press("보내기") },
+    { check("보내지 못하면 알림", text().contains("시험용 실패")); press("확인") },
+    { check("보내지 못하면 편집 모드에 남음", p0.pad.editing && p0.unsent == [0, 1]); boom = false; sent = []; later { p0.toggleEdit() } },
+    { press("보내기") },
+    { check("알림에서 바로 보냄", sent.count == 2 && text().contains("○ 윗줄 왼쪽 키")); press("나중에 확인") },
+    { check("다 보내면 편집을 끝냄", !p0.pad.editing && p0.unsent.isEmpty && NSApp.modalWindow == nil); p0.swap(0, 1); d.infos[0].sent = keep.asSent; p0.changed(); p0.setEditing(true); key(53, []) },
+    { check("보낼 것이 없으면 바로 끝냄", !p0.pad.editing && NSApp.modalWindow == nil && p0.pad.layout_ == keep) },
   ]
   // ---- 키패드 여러 개
   steps += [
@@ -287,8 +298,13 @@ func startSelfTest(_ d: App) {
     { for c: UInt16 in [18, 19, 20] { key(c, []) } },
     { check("이어서 들어온 숫자는 한 칸에", p0.pad.layout_[0] == Cell("123") && d.fill?.session.step == 1); press("이전") },
     { key(9, [.command]) },
-    { check("다시 채우기 미리보기", p0.pad.layout_[0] == Cell("⌘V", "붙여넣기")); key(53, []) },
-    { check("Esc로 취소하면 원래대로", d.fill == nil && !p0.pad.editing && p0.pad.layout_[0] == Cell("⌘C", "복사") && file() == saved && fits()); p0.startFill(); p0.setEditing(false) },
+    { check("다시 채우기 미리보기", p0.pad.layout_[0] == Cell("⌘V", "붙여넣기")); key(53, [.command]) },
+    { check("조합 Esc는 저장할 수 없는 키로 안내", d.fill != nil && NSApp.modalWindow == nil && text().contains("저장할 수 없는 키")); key(19, []); key(53, []) },
+    { check("Esc가 들어오면 버릴지 물음", text().contains("채운 2칸을 버릴까요") && p0.pad.layout_[1] == Cell("2")); press("계속 채우기") },
+    { check("계속 채우면 그대로", d.fill?.session.step == 2 && p0.pad.layout_[0] == Cell("⌘V", "붙여넣기")); key(53, []) },
+    { press("버리기") },
+    { check("Esc로 취소하면 원래대로", d.fill == nil && !p0.pad.editing && p0.pad.layout_[0] == Cell("⌘C", "복사") && file() == saved && fits()); p0.startFill(); key(53, []) },
+    { check("채운 것이 없으면 Esc로 바로 취소", d.fill == nil && NSApp.modalWindow == nil && file() == saved); p0.startFill(); p0.setEditing(false) },
     { check("편집을 끝내면 함께 취소", d.fill == nil && !p0.pad.editing && file() == saved); p0.pad.layout_ = keep; try? p0.save()
       let was = file(); d.startBlank(d.infos[0]); d.startBlank(PadInfo(file: "keys-9.json")); let l = try? JSONDecoder().decode(Layout.self, from: Data(contentsOf: folder.appendingPathComponent("keys-9.json")))
       check("설정 파일이 없을 때만 빈 배열로 만듦", l?.isBlank == true && file() == was) },

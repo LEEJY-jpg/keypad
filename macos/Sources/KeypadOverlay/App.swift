@@ -87,7 +87,8 @@ final class App: NSObject, NSApplicationDelegate {
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [self] e in
       if let q = quietCombo, Date() < quietUntil, combo(e) == q { quiet(q); return nil }
       if NSApp.modalWindow != nil {
-        guard verifyAlert != nil else { return e }
+        // Esc를 누르고 있어도 방금 뜬 안내창이 바로 닫히지 않게 한다.
+        guard verifyAlert != nil else { return e.isARepeat && e.keyCode == 53 ? nil : e }
         if e.isARepeat { return nil }
         let c = combo(e)
         if e.keyCode == 53, !checks.contains(where: { $0.shortcut == c }) { NSApp.stopModal(withCode: .cancel) } else { collect(c) }
@@ -95,10 +96,15 @@ final class App: NSObject, NSApplicationDelegate {
       }
       if let d = editor, e.window !== settings.window { return d.handle(e) ? nil : e }
       if e.window === settings.window { return settings.handle(e) ? nil : e }
-      if let f = fill { if e.keyCode == 53 { f.finish(save: false) } else if !e.isARepeat { collect(combo(e)) }; return nil }
+      if fill != nil {
+        if e.isARepeat { return nil }
+        // ⌘Esc 같은 조합은 취소가 아니라 저장할 수 없는 키로 안내한다. 모으던 키는 묻기 전에 먼저 넣는다.
+        if e.keyCode == 53, e.modifierFlags.isDisjoint(with: [.control, .option, .shift, .command]) { flush(); DispatchQueue.main.async { self.fill?.escape() } } else { collect(combo(e)) }
+        return nil
+      }
       guard let p = editingPad else { return e }
       if e.isARepeat { return nil }
-      if e.keyCode == 53 { p.setEditing(false) } else { collect(combo(e)) }
+      if e.keyCode == 53 { DispatchQueue.main.async { p.endEditing() } } else { collect(combo(e)) }
       return nil
     }
     let bar = NSMenu(), item = NSMenuItem(), ed = NSMenu(title: "편집")

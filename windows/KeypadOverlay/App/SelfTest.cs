@@ -172,6 +172,19 @@ namespace Keypad.App
                 () => { check("편집 모드에서 눌러 열기", c.Editor != null && text().Contains("아랫줄 가운데 키") && c.Editor.Chain.IsChecked == true); chain(false); },
                 () => { key(0x50, 0x19, ctrlWin); press("완료"); p0().SendAll(); },
                 () => press("나중에 확인"),
+                // ---- 보내지 않고 편집 끝내기
+                () => { drag(0, middle(1)); key(0x1B, 0x01, none); },
+                () => { check("보내지 않고 끝내면 알림", text().Contains("2개를 아직 보내지 않았습니다") && p0().View.Editing); snapTop("unsent"); press("나중에"); },
+                () => { check("나중에를 고르면 점만 남기고 끝냄", !p0().View.Editing && dots(new[] { 0, 1 })); p0().SetEditing(true); boom = true; hit(p0().EndButton); },
+                () => press("보내기"),
+                () => { check("보내지 못하면 알림", text().Contains("시험용 실패")); press("확인"); },
+                () => { check("보내지 못하면 편집 모드에 남음", p0().View.Editing && dots(new[] { 0, 1 })); boom = false; sent.Clear(); hit(p0().EndButton); },
+                () => press("보내기"),
+                () => { check("알림에서 바로 보냄", sent.Count == 2 && text().Contains("○ 윗줄 왼쪽 키")); press("나중에 확인"); },
+                () => { check("다 보내면 편집을 끝냄", !p0().View.Editing && dots(new int[0]) && Dialog.Current == null); p0().SetEditing(true); drag(0, middle(1)); p0().SendAll(); },
+                () => press("나중에 확인"),
+                () => { key(0x1B, 0x01, none); },
+                () => { check("보낼 것이 없으면 바로 끝냄", !p0().View.Editing && Dialog.Current == null); },
                 () => { check("시험 전으로 되돌림", dots(new int[0]) && cell(4).Equals(new Cell("ctrl+cmd+p", "E"))); p0().SetEditing(false); check("한 개일 때는 포트를 묻지 않음", ports.Distinct().SequenceEqual(new[] { "A" }) && c.Infos[0].Port == null && p0().View.Title.Length == 0);
                     var m = p0().BuildMenu(0).Items.OfType<MenuItem>().Select(x => (string)x.Header).ToArray(); check("짧은 우클릭 메뉴", m.SequenceEqual(new[] { "윗줄 왼쪽 키 고치기…", "편집 모드", "설정…", "종료" })); c.OpenSettings(p0()); },
 
@@ -245,8 +258,13 @@ namespace Keypad.App
                     p0().SetEditing(false); saved = file(); p0().StartFill(); },
                 () => digits(3),
                 wait,
-                () => { check("이어서 들어온 숫자는 한 칸에", cell(0).Equals(new Cell("1 2 3", "")) && c.Fill.Session.Step == 1); press("이전"); key(0x56, 0x2F, ctrl); check("다시 채우기 미리보기", cell(0).Shortcut == "ctrl+v"); key(0x1B, 0x01, none); },
-                () => { check("Esc로 취소하면 원래대로", c.Fill == null && !p0().View.Editing && cell(0).Shortcut == "ctrl+c" && file() == saved && fits()); p0().StartFill(); p0().SetEditing(false); check("편집을 끝내면 함께 취소", c.Fill == null && !p0().View.Editing && file() == saved);
+                () => { check("이어서 들어온 숫자는 한 칸에", cell(0).Equals(new Cell("1 2 3", "")) && c.Fill.Session.Step == 1); press("이전"); key(0x56, 0x2F, ctrl); check("다시 채우기 미리보기", cell(0).Shortcut == "ctrl+v");
+                    key(0x1B, 0x01, ctrlAlt); check("조합 Esc는 저장할 수 없는 키로 안내", c.Fill != null && text().Contains("저장할 수 없는 키")); key(0x32, 0x03, none); key(0x1B, 0x01, none); },
+                () => { check("Esc가 들어오면 버릴지 물음", text().Contains("채운 2칸을 버릴까요") && cell(1).Shortcut == "2"); snapTop("discard"); press("계속 채우기"); },
+                () => { check("계속 채우면 그대로", c.Fill != null && c.Fill.Session.Step == 2 && cell(0).Shortcut == "ctrl+v"); key(0x1B, 0x01, none); },
+                () => press("버리기"),
+                () => { check("Esc로 취소하면 원래대로", c.Fill == null && !p0().View.Editing && cell(0).Shortcut == "ctrl+c" && file() == saved && fits()); p0().StartFill(); key(0x1B, 0x01, none); },
+                () => { check("채운 것이 없으면 Esc로 바로 취소", c.Fill == null && Dialog.Current == null && file() == saved); p0().StartFill(); p0().SetEditing(false); check("편집을 끝내면 함께 취소", c.Fill == null && !p0().View.Editing && file() == saved);
                     c.StartBlank(c.Infos[0]); c.StartBlank(new PadInfo { File = "keys-9.json" }); check("설정 파일이 없을 때만 빈 배열로 만듦", file() == saved && PadLayout.Parse(File.ReadAllText(Path.Combine(data, "keys-9.json"))).IsBlank);
 
                 // ---- 좁은 배열

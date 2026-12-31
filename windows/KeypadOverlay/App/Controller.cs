@@ -134,12 +134,12 @@ namespace Keypad.App
             if (k.IsRepeat) return true;
             if (Fill != null)
             {
-                if (escape) Later(() => { if (Fill != null) Fill.Finish(false); }); else Collect(k.Name);
+                if (escape) Later(() => { Flush(); if (Fill != null) Fill.Escape(); }); else Collect(k.Name);
                 return !k.IsMedia;
             }
             var pad = EditingPad;
             if (pad == null) return false;
-            if (escape) { Later(() => pad.SetEditing(false)); return true; }
+            if (escape) { Later(pad.EndEditing); return true; }
             Collect(k.Name);
             return !k.IsMedia || pad.View.IndexOf(k.Name) >= 0;
         }

@@ -34,7 +34,7 @@ namespace Keypad.App
             var over = new Canvas();
             foreach (var b in new[] { SendButton, EndButton }) { b.Focusable = false; b.Height = 22; b.Foreground = Brushes.White; b.Background = Ui.Gray(0.36); over.Children.Add(b); }
             SendButton.Click += (s, e) => SendAll();
-            EndButton.Click += (s, e) => SetEditing(false);
+            EndButton.Click += (s, e) => EndEditing();
             var root = new Grid(); root.Children.Add(View); root.Children.Add(over);
             Content = root;
             SizeChanged += (s, e) => PlaceButtons();
@@ -250,7 +250,7 @@ namespace Keypad.App
             var m = new ContextMenu(); int n = Unsent.Count;
             Action<string, bool, Action> add = (t, on, act) => { var i = new MenuItem { Header = t, IsChecked = on }; i.Click += (s, e) => act(); m.Items.Add(i); };
             if (at >= 0 && Valid) add(View.Pad.Place(at) + " 고치기…", false, () => Prompt(at));
-            add("편집 모드", View.Editing, () => SetEditing(!View.Editing));
+            add("편집 모드", View.Editing, () => { if (View.Editing) EndEditing(); else SetEditing(true); });
             if (n > 0) { add($"키패드에 보내기 ({n})", false, SendAll); add("키패드와 이미 같음…", false, MarkSame); }
             m.Items.Add(new Separator()); add("설정…", false, () => app.OpenSettings(this));
             m.Items.Add(new Separator()); add("종료", false, app.Quit);
@@ -300,6 +300,21 @@ namespace Keypad.App
             View.Editing = false; Keys.Stop();
             Fit(true, lift); lift = 0;
             UpdateButtons(); ApplyMode();
+        }
+
+        // 사용자가 편집을 끝낼 때. 보내지 않은 키가 있으면 먼저 알린다. 다 보내지 못하면 편집 모드에 그대로 둔다.
+        public void EndEditing()
+        {
+            if (!View.Editing || Dialog.Current != null) return;
+            if (app.Editor != null) app.Editor.Finish(true);
+            int n = Unsent.Count;
+            if (n > 0)
+            {
+                var d = new Dialog($"{Prefix}{n}개를 아직 보내지 않았습니다", "지금 키패드를 누르면 배열 창의 표시와 다르게 동작합니다. 나중에 보내도 바꾼 내용은 남아 있습니다.");
+                d.AddButton("보내기", isDefault: true); d.AddButton("나중에", isCancel: true);
+                if (d.Run() == "보내기") { SendAll(); if (Unsent.Count > 0) return; }
+            }
+            SetEditing(false);
         }
 
         // 칸 하나의 편집창을 연다.

@@ -72,6 +72,20 @@ final class Fill: NSObject {
     pad.needsDisplay = true
   }
 
+  // Esc는 키패드의 키에서도 들어올 수 있어, 채운 칸이 있으면 버리기 전에 묻는다. 버리기는 키로 눌리지 않게 마우스로만 고른다.
+  func escape() {
+    guard owner.app.fill === self, NSApp.modalWindow == nil else { return }
+    let n = session.got.count
+    if n > 0 {
+      let a = NSAlert(); a.messageText = "채운 \(n)칸을 버릴까요?"
+      a.informativeText = "Esc가 들어왔습니다. 키패드의 키에서 나온 것이면 계속 채우고 그 칸은 건너뛰세요."
+      a.addButton(withTitle: "계속 채우기"); a.addButton(withTitle: "버리기")
+      NSApp.activate(ignoringOtherApps: true)
+      guard a.runModal() == .alertSecondButtonReturn else { owner.win.makeKey(); return }
+    }
+    finish(save: false)
+  }
+
   func finish(save: Bool) {
     guard owner.app.fill === self else { return }
     owner.app.fill = nil; popover.close(); owner.pad.selected = nil

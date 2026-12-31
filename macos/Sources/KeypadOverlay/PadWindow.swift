@@ -134,7 +134,21 @@ final class PadWindow: NSObject {
       win.level = app.level; win.orderFrontRegardless()
     }
   }
-  @objc func toggleEdit() { setEditing(!pad.editing) }
+  @objc func toggleEdit() { if pad.editing { endEditing() } else { setEditing(true) } }
+  // 사용자가 편집을 끝낼 때. 보내지 않은 키가 있으면 먼저 알린다. 다 보내지 못하면 편집 모드에 그대로 둔다.
+  func endEditing() {
+    guard pad.editing, NSApp.modalWindow == nil else { return }
+    app.editor?.finish(save: true)
+    let n = unsent.count
+    if n > 0 {
+      let a = NSAlert(); a.messageText = prefix + "\(n)개를 아직 보내지 않았습니다"
+      a.informativeText = "지금 키패드를 누르면 배열 창의 표시와 다르게 동작합니다. 나중에 보내도 바꾼 내용은 남아 있습니다."
+      a.addButton(withTitle: "보내기"); a.addButton(withTitle: "나중에").keyEquivalent = "\u{1b}"
+      NSApp.activate(ignoringOtherApps: true)
+      if a.runModal() == .alertFirstButtonReturn { sendAll(); guard unsent.isEmpty else { return } }
+    }
+    setEditing(false)
+  }
   func save() throws { try app.write(pad.layout_, to: file) }
   // 배열이나 크기에 맞춰 창 크기를 바꾼다. 오른쪽 아래를 기준으로 하고 화면 밖으로 나가지 않게 한다.
   func fit(top: Bool = false, down: CGFloat = 0) {

@@ -83,6 +83,19 @@ namespace Keypad.App
             SaveButton.IsEnabled = left < n;
         }
 
+        // Esc는 키패드의 키에서도 들어올 수 있어, 채운 칸이 있으면 버리기 전에 묻는다. Enter와 Esc는 모두 계속 채우기로 본다.
+        public void Escape()
+        {
+            if (app.Fill != this || Dialog.Current != null) return;
+            if (Session.Got.Count > 0)
+            {
+                var d = new Dialog($"채운 {Session.Got.Count}칸을 버릴까요?", "Esc가 들어왔습니다. 키패드의 키에서 나온 것이면 계속 채우고 그 칸은 건너뛰세요.");
+                d.AddButton("계속 채우기", isDefault: true, isCancel: true); d.AddButton("버리기");
+                if (d.Run() != "버리기") { Pad.Activate(); return; }
+            }
+            Finish(false);
+        }
+
         public void Finish(bool save)
         {
             if (app.Fill != this) return;

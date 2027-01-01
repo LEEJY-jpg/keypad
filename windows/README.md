@@ -6,9 +6,17 @@ C#과 WPF로 만들었습니다. 64비트 Windows 10(1903 이후)과 11이 대�
 
 ## 받기
 
-GitHub의 **Actions → windows → 최근 성공한 실행 → KeypadOverlay-windows**에서 받아 압축을 풀고 `KeypadOverlay.exe`를 실행합니다. GitHub에 로그인해야 받을 수 있습니다. 서명하지 않은 파일이라 처음 실행할 때 Windows 경고가 나올 수 있습니다.
+GitHub의 **Actions → windows → 최근 성공한 실행 → KeypadOverlay-windows**에서 받아 압축을 풀고 `KeypadOverlay.exe`를 실행합니다. GitHub에 로그인해야 받을 수 있습니다.
 
-직접 만들려면 [.NET SDK](https://dotnet.microsoft.com/download) 8 이상을 설치하고 저장소 폴더에서 실행합니다.
+### 처음 여는 방법
+
+서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나올 수 있습니다. 위의 GitHub에서 직접 받은 파일이면 **추가 정보**를 누르고 **실행**을 누릅니다.
+
+회사에서 관리하는 PC나 Windows 11의 **스마트 앱 컨트롤**이 켜진 PC에서는 이렇게 해도 열리지 않을 수 있습니다.
+
+### 직접 만들기
+
+[.NET SDK](https://dotnet.microsoft.com/download) 8 이상을 설치하고 저장소 폴더에서 실행합니다.
 
 ```powershell
 dotnet run --project windows/KeypadOverlay.Tests -c Release
